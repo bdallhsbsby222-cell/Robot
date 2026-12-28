@@ -10,12 +10,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var
 canvas{position:fixed;inset:0;width:100%;height:100%}
 #say{position:fixed;inset:auto 12px calc(76px + env(safe-area-inset-bottom));text-align:center;font-size:18px;text-shadow:0 1px 4px #000}
 #bar{position:fixed;inset:auto 12px calc(14px + env(safe-area-inset-bottom));display:flex;gap:10px}
+#mic{position:fixed;inset:calc(10px + env(safe-area-inset-top)) 12px auto;text-align:center;text-shadow:0 1px 4px #000}
 button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;background:#04101fcc;color:var(--text);font:inherit;font-size:17px}
 #go{background:var(--deep)}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="mic"></div>
 <div id="say">اضغط «شغّل» ووافق على الكاميرا والمايك</div>
 <div id="bar"><button id="go">شغّل</button><button id="flip">قلب الكاميرا</button></div>
 <script type="module">
@@ -63,26 +65,31 @@ function reply(t){
  speaking=true; const done=()=>speaking=false;
  u.onend=u.onerror=done; setTimeout(done,4000); speechSynthesis.speak(u);
 }
+function status(t){$('mic').textContent=t}
 function listen(){
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!SR){$('say').textContent='هذا المتصفح لا يدعم الأوامر الصوتية، افتح الصفحة بـ Chrome';return}
- const rec=new SR(); rec.lang='ar-SA'; rec.continuous=true;
- let blocked=false;
+ if(!SR){status('🎤 هذا المتصفح ما بيدعم الأوامر، افتح الرابط بتطبيق Chrome');return}
+ const rec=new SR(); rec.lang='ar-SA'; rec.continuous=false; rec.interimResults=true;
+ let done=new Set(), stop=false, wait=300;
+ rec.onstart=()=>{done=new Set();status('🎤 عم أسمعك، احكي')};
  rec.onresult=e=>{
-  for(let i=e.resultIndex;i<e.results.length;i++){
-   if(!e.results[i].isFinal||speaking) continue;
-   const t=e.results[i][0].transcript, found=parse(t);
-   $('say').textContent=t+(found.length?' ✓':'');
-   found.forEach(run);
-  }
+  if(speaking) return;
+  const t=Array.from(e.results,x=>x[0].transcript).join(' ');
+  $('say').textContent='سمعت: '+t; wait=300;
+  parse(t).forEach(c=>{if(!done.has(c)){done.add(c);run(c)}});
  };
- rec.onerror=e=>{if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){blocked=true;$('say').textContent='المايك غير مسموح، فعّله من إعدادات الموقع'}};
- rec.onend=()=>{if(!blocked) setTimeout(()=>{try{rec.start()}catch{}},250)};
- rec.start();
+ rec.onerror=e=>{
+  if(e.error==='no-speech'||e.error==='aborted') return;
+  status('🎤 خطأ بالمايك: '+e.error); wait=2000;
+  if(['not-allowed','service-not-allowed','language-not-supported'].includes(e.error)) stop=true;
+ };
+ rec.onend=()=>{if(!stop) setTimeout(go,wait)};
+ const go=()=>{try{rec.start()}catch(e){status('🎤 '+e.message)}};
+ go();
 }
 async function camera(){
  video.srcObject?.getTracks().forEach(t=>t.stop());
- video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:640},height:{ideal:480}}});
+ video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720}}});
  await video.play();
 }
 async function loadTracker(){
@@ -117,7 +124,8 @@ function face(y,t){
  g.restore();
 }
 function draw(x,y,r,t){
- const hue=bot.rainbow?t/12%360:bot.hue, fill=`hsla(${hue},100%,55%,.55)`;
+ const hue=bot.rainbow?t/12%360:bot.hue, fill=g.createLinearGradient(-1,-1.4,1,1.4);
+ fill.addColorStop(0,`hsla(${hue},100%,80%,.95)`); fill.addColorStop(.5,`hsla(${hue},95%,52%,.85)`); fill.addColorStop(1,`hsla(${hue},90%,25%,.9)`);
  g.save(); g.translate(x,y); g.scale(r,r);
  g.lineWidth=.045; g.strokeStyle=`hsl(${hue},100%,78%)`; g.shadowColor=`hsl(${hue},100%,60%)`; g.shadowBlur=14;
  g.beginPath(); g.ellipse(0,1.3,1.15,.25,0,0,7); g.stroke();
@@ -142,7 +150,7 @@ function draw(x,y,r,t){
 let lastTime=-1;
 function frame(t){
  requestAnimationFrame(frame);
- const d=devicePixelRatio>1.5?1.5:1, W=innerWidth, H=innerHeight;
+ const d=Math.min(devicePixelRatio,2), W=innerWidth, H=innerHeight;
  if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d)}
  g.setTransform(d,0,0,d,0,0); g.clearRect(0,0,W,H);
  if(!video.videoWidth) return;
