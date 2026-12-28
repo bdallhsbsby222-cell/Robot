@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>الروبوت الصغير</title>
+<style>
+:root{--night:#04101f;--holo:#6ee6ff;--deep:#0f6dff;--text:#eafaff}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--text);font-family:system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#say{position:fixed;inset:auto 12px calc(76px + env(safe-area-inset-bottom));text-align:center;font-size:18px;text-shadow:0 1px 4px #000}
+#bar{position:fixed;inset:auto 12px calc(14px + env(safe-area-inset-bottom));display:flex;gap:10px}
+#mic{position:fixed;inset:calc(10px + env(safe-area-inset-top)) 12px auto;text-align:center;text-shadow:0 1px 4px #000}
+button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;background:#04101fcc;color:var(--text);font:inherit;font-size:17px}
+#go{background:var(--deep)}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="mic"></div>
+<div id="say">اضغط «شغّل» ووافق على الكاميرا والمايك</div>
+<div id="bar"><button id="go">شغّل</button><button id="flip">قلب الكاميرا</button></div>
+<script type="module">
+const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=document.createElement('video');
+video.playsInline=true; video.muted=true;
+const COLORS={blue:200,red:355,green:120,purple:275,pink:320,gold:42};
+const bot={x:0,y:0,vx:0,vy:0,shape:'robot',hue:200,rainbow:false,scale:1,now:1,jump:0,dance:0,mood:'normal',show:0};
+let tracker=null, facing='user', hand=null, seen=0, speaking=false, started=false, quiet=0;
+
+// الأوامر بالإنكليزي
+const WORDS={ball:'ball circle',rect:'rectangle square box',tri:'triangle pyramid',robot:'robot',
+ jump:'jump',dance:'dance dancing',big:'big bigger large',small:'small smaller little',normal:'normal reset',
+ happy:'happy smile laugh',sad:'sad cry',angry:'angry mad',sleep:'sleep',
+ red:'red',green:'green',purple:'purple',pink:'pink',gold:'gold golden yellow',blue:'blue',rainbow:'rainbow',hello:'hello hi hey'};
+const MAP={}; for(const [c,w] of Object.entries(WORDS)) w.split(' ').forEach(x=>MAP[x]=c);
+const clean=t=>t.toLowerCase().replace(/what's/g,'what is').replace(/who's/g,'who is').replace(/don't/g,'dont').replace(/[^a-z\s]/g,' ').replace(/\s+/g,' ').trim();
+function parse(text){
+ let prev=''; const out=[];
+ for(const w of clean(text).split(' ')){
+  const no=['not','dont'].includes(prev); prev=w;
+  const c=MAP[w];
+  if(!no&&c&&!out.includes(c)) out.push(c);
+ }
+ return out;
+}
+function run(c){
+ if(['ball','rect','tri','robot'].includes(c)) bot.shape=c;
+ else if(c in COLORS){bot.hue=COLORS[c];bot.rainbow=false}
+ else if(c==='rainbow') bot.rainbow=true;
+ else if(c==='big') bot.scale=1.5;
+ else if(c==='small') bot.scale=.65;
+ else if(c==='jump') bot.jump=performance.now();
+ else if(c==='dance'){bot.dance=performance.now()+3000;bot.shape='robot'}
+ else if(c==='normal') Object.assign(bot,{shape:'robot',hue:200,rainbow:false,scale:1,mood:'normal'});
+ else if(c==='hello') reply('Hello! Nice to see you');
+ else bot.mood=c;
+}
+function reply(t){
+ $('say').textContent=t;
+ if(!window.speechSynthesis) return;
+ speechSynthesis.cancel(); clearTimeout(quiet);
+ const u=new SpeechSynthesisUtterance(t); u.lang='en-US'; u.pitch=1.5;
+ speaking=true; const done=()=>{speaking=false;clearTimeout(quiet)};
+ u.onend=u.onerror=done; quiet=setTimeout(done,2500+t.length*110); speechSynthesis.speak(u);
+}
+const ASK=/^(what|who|how|where|when|why|tell|say|my name|thank|i love|good|calculate)\b/;
+const pick=a=>a[Math.random()*a.length|0];
+const save=(k,v)=>{try{localStorage.setItem(k,v)}catch{}}, load=k=>{try{return localStorage.getItem(k)}catch{return null}};
+async function answer(text){
+ const q=clean(text), has=r=>r.test(q), name=load('name');
+ const m=text.toLowerCase().match(/(\d+(?:\.\d+)?)\s*(\+|plus|-|minus|\*|×|x|times|multiplied by|\/|÷|divided by|over)\s*(\d+(?:\.\d+)?)/);
+ if(m){
+  const a=+m[1], b=+m[3], o=m[2];
+  const v=/\+|plus/.test(o)?a+b:/-|minus/.test(o)?a-b:/\*|×|x|times|multi/.test(o)?a*b:b?a/b:null;
+  return reply(v===null?'You cannot divide by zero':'The answer is '+Math.round(v*1000)/1000);
+ }
+ if(has(/^my name is /)){const n=q.slice(11);save('name',n);return reply('Nice to meet you, '+n)}
+ if(has(/what is my name/)) return reply(name?'Your name is '+name:'Tell me first. Say: my name is');
+ if(has(/your name|who are you/)) return reply('I am your little robot');
+ if(has(/how are you/)) return reply(pick(['I am great, how are you?','Very happy to be on your hand','I am fine, thank you']));
+ if(has(/\btime\b/)) return reply('It is '+new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}));
+ if(has(/what day|the date/)) return reply('Today is '+new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}));
+ if(has(/joke/)) return reply(pick(['Why did the robot go to the doctor? It had a virus','Why was the computer cold? It left its Windows open']));
+ if(has(/story/)) return reply('A little robot was afraid of the dark. One night the power went out, and he found out that he was glowing. He was never afraid again');
+ if(has(/thank/)) return reply('You are welcome');
+ if(has(/i love you/)){bot.mood='happy';return reply('That is very kind of you')}
+ if(has(/good morning/)) return reply('Good morning');
+ if(has(/good night/)){bot.mood='sleep';return reply('Good night')}
+ const topic=q.match(/^(?:who is|who was|what is|what are|tell me about) (?:a |an |the )?(.+)/);
+ if(!topic) return reply('I do not know that yet');
+ reply('Let me check');
+ try{
+  const url='https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=1&prop=extracts&exintro=1&explaintext=1&exsentences=2&gsrsearch='+encodeURIComponent(topic[1]);
+  const data=await (await fetch(url)).json();
+  const page=Object.values(data.query?.pages||{})[0];
+  reply(page?.extract?page.extract.replace(/\([^)]*\)/g,'').slice(0,260):'I could not find an answer');
+ }catch{reply('I could not search. Check your internet')}
+}
+function status(t){$('mic').textContent=t}
+function listen(){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){status('🎤 هذا المتصفح ما بيدعم الأوامر، افتح الرابط بتطبيق Chrome');return}
+ const rec=new SR(); rec.lang='en-US'; rec.continuous=false; rec.interimResults=true;
+ let done=new Set(), stop=false, wait=300;
+ rec.onstart=()=>{done=new Set();status('🎤 عم أسمعك، احكي')};
+ rec.onresult=e=>{
+  if(speaking) return;
+  const t=Array.from(e.results,x=>x[0].transcript).join(' ');
+  $('say').textContent='سمعت: '+t; wait=300;
+  const q=clean(t), final=e.results[e.results.length-1].isFinal;
+  if(ASK.test(q)){ if(final) answer(t); return }        // سؤال: ما منعتبره أمر
+  const found=parse(t);
+  found.forEach(c=>{if(!done.has(c)){done.add(c);run(c)}});
+  if(final&&!found.length&&/joke|story|time|name|[0-9]/.test(clean(t)+t)) answer(t);
+ };
+ rec.onerror=e=>{
+  if(e.error==='no-speech'||e.error==='aborted') return;
+  status('🎤 خطأ بالمايك: '+e.error); wait=2000;
+  if(['not-allowed','service-not-allowed','language-not-supported'].includes(e.error)) stop=true;
+ };
+ rec.onend=()=>{if(!stop) setTimeout(go,wait)};
+ const go=()=>{try{rec.start()}catch(e){status('🎤 '+e.message)}};
+ go();
+}
+async function camera(){
+ video.srcObject?.getTracks().forEach(t=>t.stop());
+ video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720}}});
+ await video.play();
+}
+async function loadTracker(){
+ const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+ const v=await import(base+'/vision_bundle.mjs');
+ const files=await v.FilesetResolver.forVisionTasks(base+'/wasm');
+ const make=delegate=>v.HandLandmarker.createFromOptions(files,{runningMode:'VIDEO',numHands:1,baseOptions:{delegate,
+  modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'}});
+ tracker=await make('GPU').catch(()=>make('CPU'));
+}
+$('go').onclick=async()=>{
+ if(started) return; started=true; $('go').textContent='عم حمّل...'; reply('Hello, I am ready');
+ try{await camera(); listen(); await loadTracker(); $('go').textContent='شغّال'; $('say').textContent='ارفع كفك قدام الكاميرا'}
+ catch(e){started=false; $('go').textContent='جرّب مرة تانية'; $('say').textContent='ما اشتغل: '+e.message}
+};
+$('flip').onclick=async()=>{facing=facing==='user'?'environment':'user'; if(started) await camera().catch(e=>$('say').textContent=e.message)};
+
+// الرسم
+function shade(cx,cy,R,h){
+ const f=g.createRadialGradient(cx-R*.4,cy-R*.45,R*.05,cx,cy,R*1.25);
+ f.addColorStop(0,`hsl(${h},100%,93%)`); f.addColorStop(.3,`hsl(${h},95%,66%)`);
+ f.addColorStop(.75,`hsl(${h},85%,38%)`); f.addColorStop(1,`hsl(${h},80%,18%)`); return f;
+}
+function paint(h){g.fillStyle=h;g.fill();g.stroke()}
+function box(x,y,w,h,r,fill){g.beginPath();g.roundRect(x,y,w,h,r);paint(fill)}
+function orb(x,y,r,h){g.beginPath();g.arc(x,y,r,0,7);paint(shade(x,y,r,h))}
+function part(x,y,w,h,r,hue){box(x,y,w,h,r,shade(x+w/2,y+h/2,Math.max(w,h)*.6,hue))}
+function face(y,t){
+ g.save(); g.strokeStyle='#fff6c8'; g.lineWidth=.1; g.lineCap='round';
+ const blink=t%3200<130;
+ for(const s of [-1,1]){
+  const x=s*.3; g.beginPath();
+  if(bot.mood==='sleep'||blink){g.moveTo(x-.13,y);g.lineTo(x+.13,y)}
+  else if(bot.mood==='angry'){g.moveTo(x-.13,y-s*.08);g.lineTo(x+.13,y+s*.08)}
+  else if(bot.mood==='sad') g.arc(x,y-.08,.14,.2*Math.PI,.8*Math.PI);
+  else g.arc(x,y+.07,.15,1.15*Math.PI,1.85*Math.PI);
+  g.stroke();
+ }
+ if(speaking){g.beginPath();g.ellipse(0,y+.22,.13,.03+.07*Math.abs(Math.sin(t/90)),0,0,7);g.stroke()}
+ g.restore();
+}
+function sparks(t,h,front){
+ for(let i=0;i<8;i++){
+  const a=t/700+i*Math.PI/4, z=Math.sin(a);
+  if((z>0)!==front) continue;
+  g.beginPath(); g.arc(Math.cos(a)*1.5,.45+z*.35,.045+.025*z,0,7); g.fillStyle=`hsl(${h},100%,85%)`; g.fill();
+ }
+}
+function draw(x,y,r,t){
+ const h=bot.rainbow?t/12%360:bot.hue, turn=Math.max(-.22,Math.min(.22,bot.vx/r*.9+Math.sin(t/1300)*.07));
+ g.save(); g.translate(x,y); g.scale(r,r);
+ g.lineWidth=.025; g.strokeStyle=`hsl(${h},100%,80%)`;
+ // حلقات الضو تحته
+ for(const [w,a] of [[1.3,.35],[.95,.6],[.55,.9]]){g.beginPath();g.ellipse(0,1.4,w,w*.2,0,0,7);g.fillStyle=`hsla(${h},100%,60%,${a*.3})`;g.fill();g.stroke()}
+ sparks(t,h,false);
+ if(t<bot.dance) g.rotate(Math.sin(t/110)*.3); else g.rotate(turn*.4);
+ if(bot.shape==='robot'){
+  const wave=speaking||t<bot.dance?Math.sin(t/120)*.5:Math.sin(t/600)*.08;
+  for(const s of [-1,1]){
+   part(s*.38-.27,.8,.54,.42,.2,h);
+   g.save(); g.translate(s*.6,.3); g.rotate(-s*(.35+wave)); part(-.14,-.02,.28,.62,.14,h); orb(0,.68,.17,h); g.restore();
+  }
+  part(-.52,.08,1.04,.9,.4,h); orb(turn*.8,.52,.17,(h+180)%360);
+  orb(-.95+turn*.3,-.55,.22,h); orb(.95+turn*.3,-.55,.22,h);
+  box(-.95,-1.22,1.9,1.34,.62,shade(0,-.55,1.15,h));
+  box(-.7+turn,-.88,1.4,.72,.34,'#031a30');
+  g.beginPath(); g.ellipse(-.42+turn,-1.02,.3,.08,-.3,0,7); g.fillStyle='#ffffff99'; g.fill();
+  g.beginPath(); g.moveTo(turn,-1.22); g.lineTo(turn*1.8,-1.55); g.stroke(); orb(turn*1.8,-1.64,.13+.02*Math.sin(t/200),(h+180)%360);
+  g.save(); g.translate(turn,0); face(-.52,t); g.restore();
+ }else{
+  if(bot.shape==='ball') orb(0,0,1.15,h);
+  else if(bot.shape==='rect'){
+   g.beginPath();g.moveTo(-1.15,-.8);g.lineTo(-.8,-1.15);g.lineTo(1.5,-1.15);g.lineTo(1.15,-.8);paint(`hsl(${h},90%,75%)`);
+   g.beginPath();g.moveTo(1.15,-.8);g.lineTo(1.5,-1.15);g.lineTo(1.5,.55);g.lineTo(1.15,.9);paint(`hsl(${h},85%,28%)`);
+   box(-1.15,-.8,2.3,1.7,.08,shade(0,0,1.5,h));
+  }else{
+   g.beginPath();g.moveTo(0,-1.4);g.lineTo(-1.25,.85);g.lineTo(.3,1);g.closePath();paint(`hsl(${h},95%,65%)`);
+   g.beginPath();g.moveTo(0,-1.4);g.lineTo(.3,1);g.lineTo(1.25,.6);g.closePath();paint(`hsl(${h},85%,32%)`);
+  }
+  box(-.58+turn,-.22,1.16,.6,.24,'#031a30'); g.save(); g.translate(turn,0); face(.05,t); g.restore();
+ }
+ sparks(t,h,true);
+ g.restore();
+}
+let lastTime=-1;
+function frame(t){
+ requestAnimationFrame(frame);
+ const d=Math.min(devicePixelRatio,2), W=innerWidth, H=innerHeight;
+ if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d)}
+ g.setTransform(d,0,0,d,0,0); g.clearRect(0,0,W,H);
+ if(!video.videoWidth) return;
+ const s=Math.max(W/video.videoWidth,H/video.videoHeight), vw=video.videoWidth*s, vh=video.videoHeight*s,
+  ox=(W-vw)/2, oy=(H-vh)/2, mirror=facing==='user';
+ g.save(); if(mirror){g.translate(W,0);g.scale(-1,1)} g.drawImage(video,ox,oy,vw,vh); g.restore();
+ if(tracker&&video.currentTime!==lastTime){
+  lastTime=video.currentTime;
+  const p=tracker.detectForVideo(video,t).landmarks[0];
+  if(p){
+   const pts=p.map(q=>{const x=ox+q.x*vw;return[mirror?W-x:x,oy+q.y*vh]});
+   const palm=[0,5,9,13,17].reduce((a,i)=>[a[0]+pts[i][0]/5,a[1]+pts[i][1]/5],[0,0]);
+   hand={palm,size:Math.hypot(pts[9][0]-pts[0][0],pts[9][1]-pts[0][1])}; seen=t;
+  }
+ }
+ const present=hand&&t-seen<400;
+ bot.show=Math.max(0,Math.min(1,bot.show+(present?.1:-.08)));
+ if(!hand||!bot.show) return;
+ bot.now+=(bot.scale-bot.now)*.12;
+ const r=Math.max(18,hand.size*.55*bot.now), [px,py]=hand.palm;
+ const tx=Math.max(r*1.3,Math.min(W-r*1.3,px)), ty=Math.max(r*1.8,Math.min(H-r*1.5,py-r*1.8));
+ if(bot.show<.15){bot.x=tx;bot.y=ty;bot.vx=bot.vy=0}
+ bot.vx=bot.vx*.6+(tx-bot.x)*.2; bot.vy=bot.vy*.6+(ty-bot.y)*.2; bot.x+=bot.vx; bot.y+=bot.vy;
+ const k=(t-bot.jump)/700, up=k>0&&k<1?Math.sin(Math.PI*k)*hand.size*1.6:0;
+ const glow=g.createRadialGradient(px,py,0,px,py,hand.size*1.3);
+ glow.addColorStop(0,`hsla(${bot.hue},100%,65%,${.45*bot.show})`); glow.addColorStop(1,'transparent');
+ g.fillStyle=glow; g.fillRect(0,0,W,H);
+ g.globalAlpha=bot.show; draw(bot.x,bot.y-up+Math.sin(t/400)*r*.06,r,t); g.globalAlpha=1;
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
