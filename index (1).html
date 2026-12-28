@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>الروبوت الصغير</title>
+<title>Little Robot v8</title>
 <style>
 :root{--night:#04101f;--holo:#6ee6ff;--deep:#0f6dff;--text:#eafaff}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--text);font-family:system-ui,sans-serif}
@@ -18,36 +18,40 @@ button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;backg
 <body>
 <canvas id="c"></canvas>
 <div id="mic"></div>
-<div id="say">اضغط «شغّل» ووافق على الكاميرا والمايك</div>
-<div id="bar"><button id="go">شغّل</button><button id="flip">قلب الكاميرا</button></div>
+<div id="say">v8 English. Tap Start and allow camera and mic</div>
+<div id="bar"><button id="go">Start v8</button><button id="flip">Flip camera</button></div>
 <script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=document.createElement('video');
 video.playsInline=true; video.muted=true;
 const COLORS={blue:200,red:355,green:120,purple:275,pink:320,gold:42};
-const bot={x:0,y:0,vx:0,vy:0,shape:'robot',hue:200,rainbow:false,scale:1,now:1,jump:0,dance:0,mood:'normal',show:0};
+const bot={x:0,y:0,vx:0,vy:0,shape:'robot',hue:200,rainbow:false,scale:1,now:1,jump:0,dance:0,fly:0,born:-1e9,power:null,mood:'normal',show:0};
 let tracker=null, facing='user', hand=null, seen=0, speaking=false, started=false, quiet=0;
 
-// الأوامر: كلمات عربية بعد توحيد الأحرف
-const WORDS={ball:'كره كوره طابه دايره دائره',rect:'مربع مستطيل صندوق',tri:'مثلث هرم',robot:'روبوت',
- jump:'اقفز اقفزي نط قفز تقفز تنط',dance:'ارقص ارقصي رقص ترقص',big:'اكبر',small:'اصغر',normal:'طبيعي عادي',
- happy:'ابتسم اضحك انبسط',sad:'احزن ازعل',angry:'اغضب عصب',sleep:'نام نم',
- red:'احمر حمرا حمراء',green:'اخضر خضرا خضراء',purple:'بنفسجي',pink:'وردي زهري',gold:'ذهبي دهبي',blue:'ازرق زرقا زرقاء',rainbow:'قزح ملون',
- hello:'مرحبا اهلا هاي'};
+// الأوامر بالإنكليزي
+const WORDS={ball:'ball circle',rect:'rectangle square box',tri:'triangle pyramid',robot:'robot',
+ jump:'jump',dance:'dance dancing',big:'big bigger large',small:'small smaller little',normal:'normal reset',
+ happy:'happy smile laugh',sad:'sad cry',angry:'angry mad',sleep:'sleep',
+ red:'red',green:'green',purple:'purple',pink:'pink',gold:'gold golden yellow',blue:'blue',rainbow:'rainbow',hello:'hello hi hey',
+ fire:'fire flame burn',bolt:'lightning thunder electric',ice:'ice freeze snow frozen',fly:'fly flying flight',back:'back return',portal:'portal appear'};
 const MAP={}; for(const [c,w] of Object.entries(WORDS)) w.split(' ').forEach(x=>MAP[x]=c);
-const clean=t=>t.replace(/[\u064b-\u0652]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[^\p{L}\s]/gu,' ');
-
+const clean=t=>t.toLowerCase().replace(/what's/g,'what is').replace(/who's/g,'who is').replace(/don't/g,'dont').replace(/[^a-z\s]/g,' ').replace(/\s+/g,' ').trim();
 function parse(text){
  let prev=''; const out=[];
- for(let w of clean(text).split(/\s+/).filter(Boolean)){
-  const no=['لا','ما','بلا','مو'].includes(prev); prev=w;
-  if(no) continue;
-  if(!MAP[w]&&w.startsWith('و')) w=w.slice(1);
-  const c=MAP[w]||MAP[w.replace(/^ال/,'')];
-  if(c&&!out.includes(c)) out.push(c);
+ for(const w of clean(text).split(' ')){
+  const no=['not','dont'].includes(prev); prev=w;
+  const c=MAP[w];
+  if(!no&&c&&!out.includes(c)) out.push(c);
  }
  return out;
 }
 function run(c){
+ const now=performance.now();
+ if(c==='fire'||c==='bolt'||c==='ice'){bot.power={type:c,end:now+3500};sfx(c);return}
+ if(c==='fly'){bot.fly=now;sfx('fly');return}
+ if(c==='back'){bot.fly=0;return}
+ if(c==='portal'){bot.born=now;sfx('portal');return}
+ sfx('beep');
  if(['ball','rect','tri','robot'].includes(c)) bot.shape=c;
  else if(c in COLORS){bot.hue=COLORS[c];bot.rainbow=false}
  else if(c==='rainbow') bot.rainbow=true;
@@ -56,73 +60,95 @@ function run(c){
  else if(c==='jump') bot.jump=performance.now();
  else if(c==='dance'){bot.dance=performance.now()+3000;bot.shape='robot'}
  else if(c==='normal') Object.assign(bot,{shape:'robot',hue:200,rainbow:false,scale:1,mood:'normal'});
- else if(c==='hello') reply('أهلاً بك! سعيد برؤيتك');
+ else if(c==='hello') reply('Hello! Nice to see you');
  else bot.mood=c;
+}
+// ---- الأصوات المؤثرة
+let actx=null;
+function tone(f1,f2,dur,type='sine',vol=.15,delay=0){
+ const o=actx.createOscillator(), a=actx.createGain(), t=actx.currentTime+delay;
+ o.type=type; o.frequency.setValueAtTime(f1,t); o.frequency.exponentialRampToValueAtTime(f2,t+dur);
+ a.gain.setValueAtTime(vol,t); a.gain.exponentialRampToValueAtTime(.001,t+dur);
+ o.connect(a).connect(actx.destination); o.start(t); o.stop(t+dur);
+}
+function noise(dur,freq,vol){
+ const b=actx.createBuffer(1,actx.sampleRate*dur,actx.sampleRate), d=b.getChannelData(0);
+ for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*(1-i/d.length);
+ const n=actx.createBufferSource(), f=actx.createBiquadFilter(), a=actx.createGain();
+ n.buffer=b; f.type='bandpass'; f.frequency.value=freq; a.gain.value=vol;
+ n.connect(f).connect(a).connect(actx.destination); n.start();
+}
+function sfx(k){
+ if(!actx) return;
+ actx.resume();
+ if(k==='fire'){noise(2.5,500,.7);tone(90,45,1.5,'sawtooth',.1)}
+ else if(k==='bolt'){noise(.5,2500,.8);for(let i=0;i<6;i++)tone(1800,80,.12,'square',.08,i*.16)}
+ else if(k==='ice'){for(let i=0;i<8;i++)tone(1400+i*220,2400+i*200,.35,'triangle',.08,i*.09)}
+ else if(k==='fly'){tone(200,900,1.2,'sine',.15);noise(1.2,900,.3)}
+ else if(k==='portal'){tone(120,1200,.9,'sawtooth',.08);tone(1200,500,.6,'sine',.12,.5)}
+ else tone(700,1100,.1);
 }
 function reply(t){
  $('say').textContent=t;
  if(!window.speechSynthesis) return;
  speechSynthesis.cancel(); clearTimeout(quiet);
- const u=new SpeechSynthesisUtterance(t); u.lang='ar-SA'; u.pitch=1.5;
+ const u=new SpeechSynthesisUtterance(t); u.lang='en-US'; u.pitch=1.5;
  speaking=true; const done=()=>{speaking=false;clearTimeout(quiet)};
  u.onend=u.onerror=done; quiet=setTimeout(done,2500+t.length*110); speechSynthesis.speak(u);
 }
-const ASK=/^(ما|ماذا|من|مين|كم|قديش|اين|وين|متي|لماذا|ليش|كيف|هل|شو|احكي|احكيلي|قل|عرفني|اسمي|شكرا|بحبك|احبك|صباح|مساء|السلام)(\s|$)/;
+const ASK=/^(what|who|how|where|when|why|tell|say|my name|thank|i love|good|calculate)\b/;
 const pick=a=>a[Math.random()*a.length|0];
 const save=(k,v)=>{try{localStorage.setItem(k,v)}catch{}}, load=k=>{try{return localStorage.getItem(k)}catch{return null}};
 async function answer(text){
- const q=clean(text.replace(/[0-9٠-٩]/g,' ')).trim().replace(/\s+/g,' ');
- const has=r=>r.test(q), name=load('name');
- const digits=text.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
- const m=digits.match(/(\d+(?:\.\d+)?)\s*(\+|زائد|-|ناقص|\*|×|x|ضرب|في|\/|÷|تقسيم|على|علي)\s*(\d+(?:\.\d+)?)/);
+ const q=clean(text), has=r=>r.test(q), name=load('name');
+ const m=text.toLowerCase().match(/(\d+(?:\.\d+)?)\s*(\+|plus|-|minus|\*|×|x|times|multiplied by|\/|÷|divided by|over)\s*(\d+(?:\.\d+)?)/);
  if(m){
   const a=+m[1], b=+m[3], o=m[2];
-  const v=/\+|زائد/.test(o)?a+b:/-|ناقص/.test(o)?a-b:/\*|×|x|ضرب|في/.test(o)?a*b:b?a/b:null;
-  return reply(v===null?'لا يمكن القسمة على صفر':'الجواب '+Math.round(v*1000)/1000);
+  const v=/\+|plus/.test(o)?a+b:/-|minus/.test(o)?a-b:/\*|×|x|times|multi/.test(o)?a*b:b?a/b:null;
+  return reply(v===null?'You cannot divide by zero':'The answer is '+Math.round(v*1000)/1000);
  }
- if(has(/^اسمي /)){const n=q.slice(5);save('name',n);return reply('تشرفنا يا '+n)}
- if(has(/(شو|ما|ماهو) اسمي/)) return reply(name?'اسمك '+name:'ما قلتلي اسمك بعد، قل: اسمي، وبعدها اسمك');
- if(has(/(ما|شو) اسمك|من انت|مين انت/)) return reply('أنا الروبوت الصغير، رفيق كفك');
- if(has(/كيف(ك| حالك| الحال)|شو اخبارك/)) return reply(pick(['أنا بخير، وأنت كيف حالك؟','تمام الحمد لله','مبسوط لأني على إيدك']));
- if(has(/الساعه/)) return reply('الساعة الآن '+new Date().toLocaleTimeString('ar-SY',{hour:'numeric',minute:'2-digit'}));
- if(has(/اليوم|التاريخ/)&&has(/شو|ما|كم/)) return reply('اليوم '+new Date().toLocaleDateString('ar-SY',{weekday:'long',day:'numeric',month:'long',year:'numeric'}));
- if(has(/نكته/)) return reply(pick(['مرة روبوت راح على الدكتور، قال له: عندي فيروس','ليش الكمبيوتر بردان؟ لأنه تارك النوافذ مفتوحة','سألوا الروبوت شو أكلتك المفضلة، قال: رقائق']));
- if(has(/قصه/)) return reply('كان في روبوت صغير بيخاف من العتمة. بيوم انقطعت الكهربا، فاكتشف إنه هو نفسه بيضوي، وما عاد خاف');
- if(has(/شكرا/)) return reply('على الرحب والسعة');
- if(has(/بحبك|احبك/)){bot.mood='happy';return reply('شكراً، كلامك لطيف')}
- if(has(/السلام/)) return reply('وعليكم السلام');
- if(has(/صباح/)) return reply('صباح النور');
- if(has(/مساء/)) return reply('مساء النور');
- const topic=q.match(/^(?:(?:ما|من|مين|شو) (?:هو |هي )?|ماهو |ماهي |احكيلي عن |احكي عن |عرفني (?:علي|عن) )(.+)/);
- if(!topic) return reply('هاد السؤال لسا ما بعرف جوابه. جرّب تسأل: من هو، أو ما هي');
- reply('لحظة، عم دوّر');
+ if(has(/^my name is /)){const n=q.slice(11);save('name',n);return reply('Nice to meet you, '+n)}
+ if(has(/what is my name/)) return reply(name?'Your name is '+name:'Tell me first. Say: my name is');
+ if(has(/your name|who are you/)) return reply('I am your little robot');
+ if(has(/how are you/)) return reply(pick(['I am great, how are you?','Very happy to be on your hand','I am fine, thank you']));
+ if(has(/\btime\b/)) return reply('It is '+new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}));
+ if(has(/what day|the date/)) return reply('Today is '+new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}));
+ if(has(/joke/)) return reply(pick(['Why did the robot go to the doctor? It had a virus','Why was the computer cold? It left its Windows open']));
+ if(has(/story/)) return reply('A little robot was afraid of the dark. One night the power went out, and he found out that he was glowing. He was never afraid again');
+ if(has(/thank/)) return reply('You are welcome');
+ if(has(/i love you/)){bot.mood='happy';return reply('That is very kind of you')}
+ if(has(/good morning/)) return reply('Good morning');
+ if(has(/good night/)){bot.mood='sleep';return reply('Good night')}
+ const topic=q.match(/^(?:who is|who was|what is|what are|tell me about) (?:a |an |the )?(.+)/);
+ if(!topic) return reply('I do not know that yet');
+ reply('Let me check');
  try{
-  const url='https://ar.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=1&prop=extracts&exintro=1&explaintext=1&exsentences=2&gsrsearch='+encodeURIComponent(topic[1]);
+  const url='https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=1&prop=extracts&exintro=1&explaintext=1&exsentences=2&gsrsearch='+encodeURIComponent(topic[1]);
   const data=await (await fetch(url)).json();
   const page=Object.values(data.query?.pages||{})[0];
-  reply(page?.extract?'حسب ويكيبيديا، '+page.extract.replace(/\([^)]*\)/g,'').slice(0,260):'ما لقيت جواب');
- }catch{reply('ما قدرت دوّر، تأكد من النت')}
+  reply(page?.extract?page.extract.replace(/\([^)]*\)/g,'').slice(0,260):'I could not find an answer');
+ }catch{reply('I could not search. Check your internet')}
 }
 function status(t){$('mic').textContent=t}
 function listen(){
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!SR){status('🎤 هذا المتصفح ما بيدعم الأوامر، افتح الرابط بتطبيق Chrome');return}
- const rec=new SR(); rec.lang='ar-SA'; rec.continuous=false; rec.interimResults=true;
+ if(!SR){status('🎤 No voice support here. Open in Chrome');return}
+ const rec=new SR(); rec.lang='en-US'; rec.continuous=false; rec.interimResults=true;
  let done=new Set(), stop=false, wait=300;
- rec.onstart=()=>{done=new Set();status('🎤 عم أسمعك، احكي')};
+ rec.onstart=()=>{done=new Set();status('🎤 Listening in English')};
  rec.onresult=e=>{
   if(speaking) return;
   const t=Array.from(e.results,x=>x[0].transcript).join(' ');
-  $('say').textContent='سمعت: '+t; wait=300;
-  const q=clean(t).trim(), final=e.results[e.results.length-1].isFinal;
+  $('say').textContent='Heard: '+t; wait=300;
+  const q=clean(t), final=e.results[e.results.length-1].isFinal;
   if(ASK.test(q)){ if(final) answer(t); return }        // سؤال: ما منعتبره أمر
   const found=parse(t);
   found.forEach(c=>{if(!done.has(c)){done.add(c);run(c)}});
-  if(final&&!found.length&&/نكته|قصه|الساعه|اسم|[0-9٠-٩]/.test(q)) answer(t);
+  if(final&&!found.length&&/joke|story|time|name|[0-9]/.test(clean(t)+t)) answer(t);
  };
  rec.onerror=e=>{
   if(e.error==='no-speech'||e.error==='aborted') return;
-  status('🎤 خطأ بالمايك: '+e.error); wait=2000;
+  status('🎤 Mic error: '+e.error); wait=2000;
   if(['not-allowed','service-not-allowed','language-not-supported'].includes(e.error)) stop=true;
  };
  rec.onend=()=>{if(!stop) setTimeout(go,wait)};
@@ -143,78 +169,131 @@ async function loadTracker(){
  tracker=await make('GPU').catch(()=>make('CPU'));
 }
 $('go').onclick=async()=>{
- if(started) return; started=true; $('go').textContent='عم حمّل...';
- try{await camera(); listen(); await loadTracker(); $('go').textContent='شغّال'; $('say').textContent='ارفع كفك قدام الكاميرا'}
- catch(e){started=false; $('go').textContent='جرّب مرة تانية'; $('say').textContent='ما اشتغل: '+e.message}
+ if(started) return; started=true; $('go').textContent='Loading...'; actx=actx||new AudioContext(); reply('Hello, I am ready');
+ try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v8'; $('say').textContent='Show your palm to the camera'}
+ catch(e){started=false; $('go').textContent='Try again'; $('say').textContent='Failed: '+e.message}
 };
 $('flip').onclick=async()=>{facing=facing==='user'?'environment':'user'; if(started) await camera().catch(e=>$('say').textContent=e.message)};
 
 // الرسم
-function shade(cx,cy,R,h){
- const f=g.createRadialGradient(cx-R*.4,cy-R*.45,R*.05,cx,cy,R*1.25);
- f.addColorStop(0,`hsl(${h},100%,93%)`); f.addColorStop(.3,`hsl(${h},95%,66%)`);
- f.addColorStop(.75,`hsl(${h},85%,38%)`); f.addColorStop(1,`hsl(${h},80%,18%)`); return f;
+// ---- الروبوت الهولوغرامي 3D
+const layer=document.createElement('canvas'); cv.after(layer);
+const ren=new THREE.WebGLRenderer({canvas:layer,alpha:true,antialias:true});
+const scene=new THREE.Scene(), cam=new THREE.OrthographicCamera(0,1,1,0,-3000,3000);
+const uni={color:{value:new THREE.Color()},time:{value:0},alpha:{value:1}};
+const holo=new THREE.ShaderMaterial({uniforms:uni,transparent:true,depthWrite:false,
+ vertexShader:`varying vec3 n; void main(){n=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ fragmentShader:`uniform vec3 color;uniform float time,alpha;varying vec3 n;
+ void main(){float f=pow(1.-abs(normalize(n).z),1.6);
+  float scan=.72+.28*step(.45,fract(gl_FragCoord.y/7.-time*1.5));
+  gl_FragColor=vec4(mix(color,vec3(.85,1.,1.),f*.8),clamp((.2+f*.85)*scan,0.,1.)*alpha);}`});
+const glowMat=(o,c)=>new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:o,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+const lineM=glowMat(.5), beamM=glowMat(.09), ringM=glowMat(.8), eyeM=glowMat(1,0xeaffff), darkM=new THREE.MeshBasicMaterial({color:0x011a33,transparent:true,opacity:.75});
+function add(parent,geo,mat,x=0,y=0,z=0){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);parent.add(m);return m}
+function solid(parent,geo,x,y,z,edge=25){
+ const m=add(parent,geo,holo,x,y,z);
+ m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo,edge),lineM)); return m;
 }
-function paint(h){g.fillStyle=h;g.fill();g.stroke()}
-function box(x,y,w,h,r,fill){g.beginPath();g.roundRect(x,y,w,h,r);paint(fill)}
-function orb(x,y,r,h){g.beginPath();g.arc(x,y,r,0,7);paint(shade(x,y,r,h))}
-function part(x,y,w,h,r,hue){box(x,y,w,h,r,shade(x+w/2,y+h/2,Math.max(w,h)*.6,hue))}
-function face(y,t){
- g.save(); g.strokeStyle='#fff6c8'; g.lineWidth=.1; g.lineCap='round';
- const blink=t%3200<130;
- for(const s of [-1,1]){
-  const x=s*.3; g.beginPath();
-  if(bot.mood==='sleep'||blink){g.moveTo(x-.13,y);g.lineTo(x+.13,y)}
-  else if(bot.mood==='angry'){g.moveTo(x-.13,y-s*.08);g.lineTo(x+.13,y+s*.08)}
-  else if(bot.mood==='sad') g.arc(x,y-.08,.14,.2*Math.PI,.8*Math.PI);
-  else g.arc(x,y+.07,.15,1.15*Math.PI,1.85*Math.PI);
-  g.stroke();
- }
- if(speaking){g.beginPath();g.ellipse(0,y+.22,.13,.03+.07*Math.abs(Math.sin(t/90)),0,0,7);g.stroke()}
- g.restore();
+const ball=r=>new THREE.SphereGeometry(r,20,14), cap=(r,l)=>new THREE.CapsuleGeometry(r,l,4,12);
+const root=new THREE.Group(), body=new THREE.Group(), base=new THREE.Group(); scene.add(root); root.add(body,base);
+const shapes={robot:new THREE.Group(),ball:new THREE.Group(),rect:new THREE.Group(),tri:new THREE.Group()};
+body.add(...Object.values(shapes));
+const R=shapes.robot, arms=[];
+solid(R,ball(.78),0,.5,0,12).scale.set(1.1,.85,.9);
+solid(R,cap(.36,.28),0,-.45,0,20);
+for(const s of [-1,1]){
+ solid(R,ball(.18),s*.88,.5,0);
+ solid(R,cap(.14,.24),s*.24,-1,0);
+ const a=new THREE.Group(); a.position.set(s*.46,-.25,0); R.add(a); arms.push(a);
+ solid(a,cap(.11,.34),0,-.27,0); solid(a,ball(.15),0,-.58,0);
 }
-function sparks(t,h,front){
- for(let i=0;i<8;i++){
-  const a=t/700+i*Math.PI/4, z=Math.sin(a);
-  if((z>0)!==front) continue;
-  g.beginPath(); g.arc(Math.cos(a)*1.5,.45+z*.35,.045+.025*z,0,7); g.fillStyle=`hsl(${h},100%,85%)`; g.fill();
+add(R,new THREE.CylinderGeometry(.025,.025,.34),ringM,0,1.3,0);
+const tip=add(R,ball(.11),eyeM,0,1.52,0);
+const core=add(R,new THREE.OctahedronGeometry(.17),eyeM,0,-.4,.42);
+solid(shapes.ball,new THREE.IcosahedronGeometry(1,2),0,0,0,1);
+solid(shapes.rect,new THREE.BoxGeometry(1.6,1.35,1.2),0,0,0);
+solid(shapes.tri,new THREE.ConeGeometry(1.15,1.9,4),0,.1,0).rotation.y=Math.PI/4;
+// الوجه
+const face=new THREE.Group(); body.add(face);
+add(face,ball(.5),darkM).scale.set(1.15,.62,.25);
+const eyes=[-1,1].map(s=>({s,arc:add(face,new THREE.TorusGeometry(.12,.035,8,16,Math.PI),eyeM,s*.23,0,.16),
+ bar:add(face,new THREE.BoxGeometry(.24,.06,.04),eyeM,s*.23,.02,.16)}));
+const mouth=add(face,new THREE.BoxGeometry(.2,.05,.03),eyeM,0,-.18,.16);
+// قاعدة الإسقاط
+add(base,new THREE.CylinderGeometry(1.15,.2,1,32,1,true),beamM,0,-1.75,0);
+const rings=[1.15,.85,.5].map((r,i)=>add(base,new THREE.TorusGeometry(r,.022,6,48,i?Math.PI*1.6:Math.PI*2),ringM,0,-1.3-i*.02,0));
+const orbit=add(root,new THREE.TorusGeometry(1.55,.012,6,64),glowMat(.45));
+const dust=new Float32Array(60*3);
+const dustGeo=new THREE.BufferGeometry(); dustGeo.setAttribute('position',new THREE.BufferAttribute(dust,3));
+const dustM=new THREE.PointsMaterial({size:4,sizeAttenuation:false,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
+root.add(new THREE.Points(dustGeo,dustM));
+const FX=180, fxPos=new Float32Array(FX*3), fxGeo=new THREE.BufferGeometry();
+fxGeo.setAttribute('position',new THREE.BufferAttribute(fxPos,3));
+const fxM=new THREE.PointsMaterial({size:7,sizeAttenuation:false,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
+const fx=new THREE.Points(fxGeo,fxM); root.add(fx);
+const boltPos=new Float32Array(6*8*2*3), boltGeo=new THREE.BufferGeometry();
+boltGeo.setAttribute('position',new THREE.BufferAttribute(boltPos,3));
+const bolts=new THREE.LineSegments(boltGeo,new THREE.LineBasicMaterial({color:0xfff6a0,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false})); root.add(bolts);
+fx.frustumCulled=bolts.frustumCulled=false;
+const portal=new THREE.Group(); scene.add(portal);
+const pRings=[1,.75,.5].map((s,i)=>add(portal,new THREE.TorusGeometry(s*2,.05,8,48,Math.PI*1.7),glowMat(.9,i%2?0x66ffff:0x3377ff)));
+const pDisc=add(portal,new THREE.CircleGeometry(1.9,40),glowMat(.25,0x2299ff));
+function effects(t,a){
+ const type=t<bot.power?.end?bot.power.type:null;
+ fx.visible=type==='fire'||type==='ice'; bolts.visible=type==='bolt';
+ if(fx.visible){
+  fxM.color.set(type==='fire'?0xff7a1a:0xcdf6ff); fxM.opacity=a;
+  for(let i=0;i<FX;i++){
+   const k=(t/(type==='fire'?900:2200)+i*.618)%1, an=i*2.4+(type==='fire'?Math.sin(t/200+i):t/1600);
+   const d=type==='fire'?(1.2*(1-k)+.1)*((i%9)/9+.2):.5+(i%11)*.14;
+   fxPos.set([Math.cos(an)*d, type==='fire'?-1.3+k*3.4:2-k*3.5, Math.sin(an)*d],i*3);
+  }
+  fxGeo.attributes.position.needsUpdate=true;
  }
+ if(bolts.visible){
+  let n=0;
+  for(let b=0;b<6;b++){
+   const an=Math.random()*7; let x=0,y=0;
+   for(let j=1;j<=8;j++){
+    const nx=Math.cos(an)*j*.3+(Math.random()-.5)*.45, ny=Math.sin(an)*j*.3+(Math.random()-.5)*.45;
+    boltPos.set([x,y,1,nx,ny,1],n); n+=6; x=nx; y=ny;
+   }
+  }
+  boltGeo.attributes.position.needsUpdate=true;
+ }
+ return type;
 }
 function draw(x,y,r,t){
- const h=bot.rainbow?t/12%360:bot.hue, turn=Math.max(-.22,Math.min(.22,bot.vx/r*.9+Math.sin(t/1300)*.07));
- g.save(); g.translate(x,y); g.scale(r,r);
- g.lineWidth=.025; g.strokeStyle=`hsl(${h},100%,80%)`;
- // حلقات الضو تحته
- for(const [w,a] of [[1.3,.35],[.95,.6],[.55,.9]]){g.beginPath();g.ellipse(0,1.4,w,w*.2,0,0,7);g.fillStyle=`hsla(${h},100%,60%,${a*.3})`;g.fill();g.stroke()}
- sparks(t,h,false);
- if(t<bot.dance) g.rotate(Math.sin(t/110)*.3); else g.rotate(turn*.4);
- if(bot.shape==='robot'){
-  const wave=speaking||t<bot.dance?Math.sin(t/120)*.5:Math.sin(t/600)*.08;
-  for(const s of [-1,1]){
-   part(s*.38-.27,.8,.54,.42,.2,h);
-   g.save(); g.translate(s*.6,.3); g.rotate(-s*(.35+wave)); part(-.14,-.02,.28,.62,.14,h); orb(0,.68,.17,h); g.restore();
-  }
-  part(-.52,.08,1.04,.9,.4,h); orb(turn*.8,.52,.17,(h+180)%360);
-  orb(-.95+turn*.3,-.55,.22,h); orb(.95+turn*.3,-.55,.22,h);
-  box(-.95,-1.22,1.9,1.34,.62,shade(0,-.55,1.15,h));
-  box(-.7+turn,-.88,1.4,.72,.34,'#031a30');
-  g.beginPath(); g.ellipse(-.42+turn,-1.02,.3,.08,-.3,0,7); g.fillStyle='#ffffff99'; g.fill();
-  g.beginPath(); g.moveTo(turn,-1.22); g.lineTo(turn*1.8,-1.55); g.stroke(); orb(turn*1.8,-1.64,.13+.02*Math.sin(t/200),(h+180)%360);
-  g.save(); g.translate(turn,0); face(-.52,t); g.restore();
- }else{
-  if(bot.shape==='ball') orb(0,0,1.15,h);
-  else if(bot.shape==='rect'){
-   g.beginPath();g.moveTo(-1.15,-.8);g.lineTo(-.8,-1.15);g.lineTo(1.5,-1.15);g.lineTo(1.15,-.8);paint(`hsl(${h},90%,75%)`);
-   g.beginPath();g.moveTo(1.15,-.8);g.lineTo(1.5,-1.15);g.lineTo(1.5,.55);g.lineTo(1.15,.9);paint(`hsl(${h},85%,28%)`);
-   box(-1.15,-.8,2.3,1.7,.08,shade(0,0,1.5,h));
-  }else{
-   g.beginPath();g.moveTo(0,-1.4);g.lineTo(-1.25,.85);g.lineTo(.3,1);g.closePath();paint(`hsl(${h},95%,65%)`);
-   g.beginPath();g.moveTo(0,-1.4);g.lineTo(.3,1);g.lineTo(1.25,.6);g.closePath();paint(`hsl(${h},85%,32%)`);
-  }
-  box(-.58+turn,-.22,1.16,.6,.24,'#031a30'); g.save(); g.translate(turn,0); face(.05,t); g.restore();
+ const h=(bot.rainbow?t/12%360:bot.hue)/360, flick=Math.random()<.015?.55:1, a=bot.show*flick;
+ const power=effects(t,a);
+ uni.color.value.setHSL(power?{fire:.06,bolt:.14,ice:.52}[power]:h,1,power==='ice'?.75:.52); uni.time.value=t/1000; uni.alpha.value=a;
+ for(const [m,o] of [[lineM,.45],[beamM,.1],[ringM,.85],[orbit.material,.45],[dustM,.9]]){m.color.setHSL(h,1,.65);m.opacity=o*a}
+ eyeM.opacity=a; darkM.opacity=.7*a;
+ root.position.set(x,cam.top-y,0); root.scale.setScalar(r*(.6+.4*bot.show));
+ const dancing=t<bot.dance;
+ body.rotation.set(.12,dancing?t/220:Math.sin(t/1400)*.55+Math.max(-.4,Math.min(.4,bot.vx/r)),dancing?Math.sin(t/120)*.25:0);
+ for(const k in shapes) shapes[k].visible=k===bot.shape;
+ const robot=bot.shape==='robot'; face.position.set(0,robot?.48:bot.shape==='tri'?-.3:0,robot?.67:bot.shape==='rect'?.62:bot.shape==='ball'?.95:.8);
+ const blink=t%3200<130;
+ for(const e of eyes){
+  const flat=blink||bot.mood==='sleep'||bot.mood==='angry';
+  e.bar.visible=flat; e.arc.visible=!flat; e.bar.rotation.z=bot.mood==='angry'?e.s*.4:0;
+  e.arc.rotation.z=bot.mood==='sad'?Math.PI:0;
  }
- sparks(t,h,true);
- g.restore();
+ mouth.scale.y=speaking?1+3*Math.abs(Math.sin(t/90)):1;
+ arms.forEach((m,i)=>{const s=i?1:-1; m.rotation.z=s*(speaking||dancing?1.1+Math.sin(t/130)*.6:.35+Math.sin(t/600)*.08)});
+ core.rotation.y=t/400; tip.scale.setScalar(1+.25*Math.sin(t/180));
+ rings.forEach((m,i)=>{m.rotation.set(Math.PI/2-.0+.28,0,t/(500+i*250)*(i%2?-1:1))});
+ orbit.rotation.set(1.25+Math.sin(t/900)*.2,Math.sin(t/1100)*.35,t/800);
+ for(let i=0;i<60;i++){
+  const k=(t/2600+i/60)%1, an=i*2.4+t/1500, d=.35+(i%7)*.14;
+  dust.set([Math.cos(an)*d,-1.4+k*3,Math.sin(an)*d],i*3);
+ }
+ dustGeo.attributes.position.needsUpdate=true;
+ // البوابة
+ const k=(t-bot.born)/1400; portal.visible=k>=0&&k<1;
+ if(portal.visible){portal.position.set(root.position.x,root.position.y,-200);portal.scale.setScalar(r*Math.sin(Math.PI*k)*1.15);pRings.forEach((m,i)=>m.rotation.z=t/(120+i*60)*(i%2?-1:1));root.scale.multiplyScalar(Math.min(1,.15+k*1.6))}
+ ren.render(scene,cam);
 }
 let lastTime=-1;
 function frame(t){
@@ -222,6 +301,8 @@ function frame(t){
  const d=Math.min(devicePixelRatio,2), W=innerWidth, H=innerHeight;
  if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d)}
  g.setTransform(d,0,0,d,0,0); g.clearRect(0,0,W,H);
+ if(cam.right!==W||cam.top!==H){ren.setPixelRatio(d);ren.setSize(W,H,false);cam.right=W;cam.top=H;cam.updateProjectionMatrix()}
+ ren.clear();
  if(!video.videoWidth) return;
  const s=Math.max(W/video.videoWidth,H/video.videoHeight), vw=video.videoWidth*s, vh=video.videoHeight*s,
   ox=(W-vw)/2, oy=(H-vh)/2, mirror=facing==='user';
@@ -236,18 +317,21 @@ function frame(t){
   }
  }
  const present=hand&&t-seen<400;
+ if(present&&bot.show===0){bot.born=t;sfx('portal')}
  bot.show=Math.max(0,Math.min(1,bot.show+(present?.1:-.08)));
  if(!hand||!bot.show) return;
  bot.now+=(bot.scale-bot.now)*.12;
- const r=Math.max(18,hand.size*.55*bot.now), [px,py]=hand.palm;
+ const r=Math.max(18,hand.size*.42*bot.now), [px,py]=hand.palm;
  const tx=Math.max(r*1.3,Math.min(W-r*1.3,px)), ty=Math.max(r*1.8,Math.min(H-r*1.5,py-r*1.8));
  if(bot.show<.15){bot.x=tx;bot.y=ty;bot.vx=bot.vy=0}
- bot.vx=bot.vx*.6+(tx-bot.x)*.2; bot.vy=bot.vy*.6+(ty-bot.y)*.2; bot.x+=bot.vx; bot.y+=bot.vy;
+ let gx=tx, gy=ty;
+ if(bot.fly&&t-bot.fly<6000){const q=(t-bot.fly)/1000*2.1; gx=W/2+Math.sin(q)*W*.33; gy=H*.38-Math.cos(q*1.4)*H*.2}
+ bot.vx=bot.vx*.6+(gx-bot.x)*.2; bot.vy=bot.vy*.6+(gy-bot.y)*.2; bot.x+=bot.vx; bot.y+=bot.vy;
  const k=(t-bot.jump)/700, up=k>0&&k<1?Math.sin(Math.PI*k)*hand.size*1.6:0;
  const glow=g.createRadialGradient(px,py,0,px,py,hand.size*1.3);
  glow.addColorStop(0,`hsla(${bot.hue},100%,65%,${.45*bot.show})`); glow.addColorStop(1,'transparent');
  g.fillStyle=glow; g.fillRect(0,0,W,H);
- g.globalAlpha=bot.show; draw(bot.x,bot.y-up+Math.sin(t/400)*r*.06,r,t); g.globalAlpha=1;
+ draw(bot.x,bot.y-up+Math.sin(t/400)*r*.06,r,t);
 }
 requestAnimationFrame(frame);
 </script>
