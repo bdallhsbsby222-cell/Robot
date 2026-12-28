@@ -3,32 +3,32 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Little Robot v9</title>
+<title>Little Robot v10</title>
 <style>
 :root{--night:#04101f;--holo:#6ee6ff;--deep:#0f6dff;--text:#eafaff}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--text);font-family:system-ui,sans-serif}
 canvas{position:fixed;inset:0;width:100%;height:100%}
-#say{position:fixed;inset:auto 12px calc(130px + env(safe-area-inset-bottom));text-align:center;font-size:18px;text-shadow:0 1px 4px #000}
+#say{position:fixed;inset:auto 12px calc(178px + env(safe-area-inset-bottom));text-align:center;font-size:18px;text-shadow:0 1px 4px #000}
 #bar{position:fixed;inset:auto 12px calc(14px + env(safe-area-inset-bottom));display:flex;gap:10px}
 #mic{position:fixed;inset:calc(10px + env(safe-area-inset-top)) 12px auto;text-align:center;text-shadow:0 1px 4px #000}
 button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;background:#04101fcc;color:var(--text);font:inherit;font-size:17px}
 #go{background:var(--deep)}
-#pw{position:fixed;inset:auto 12px calc(76px + env(safe-area-inset-bottom));display:flex;gap:6px}
+#pw{position:fixed;inset:auto 12px calc(76px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 #pw button{padding:9px 0;font-size:15px}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="mic"></div>
-<div id="say">v9 English. Tap Start and allow camera and mic</div>
-<div id="pw"><button data-c="fire">Fire</button><button data-c="bolt">Bolt</button><button data-c="ice">Ice</button><button data-c="fly">Fly</button><button data-c="portal">Portal</button></div>
-<div id="bar"><button id="go">Start v9</button><button id="flip">Flip camera</button></div>
+<div id="say">v10 English. Tap Start and allow camera and mic</div>
+<div id="pw"><button data-c="fire">Fire</button><button data-c="bolt">Bolt</button><button data-c="ice">Ice</button><button data-c="fly">Fly</button><button data-c="portal">Portal</button><button data-c="giant">Giant</button><button data-c="dragon">Dragon</button><button data-c="army">Army</button><button data-c="explode">Break</button><button data-c="assemble">Join</button></div>
+<div id="bar"><button id="go">Start v10</button><button id="flip">Flip camera</button></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=document.createElement('video');
 video.playsInline=true; video.muted=true;
 const COLORS={blue:200,red:355,green:120,purple:275,pink:320,gold:42};
-const bot={x:0,y:0,vx:0,vy:0,shape:'robot',hue:200,rainbow:false,scale:1,now:1,jump:0,dance:0,fly:0,born:-1e9,power:null,mood:'normal',show:0};
+const bot={x:0,y:0,vx:0,vy:0,shape:'robot',hue:200,rainbow:false,scale:1,now:1,jump:0,dance:0,giant:0,g:0,army:false,apart:0,ap:0,fly:0,born:-1e9,power:null,mood:'normal',show:0};
 let tracker=null, facing='user', hand=null, seen=0, speaking=false, started=false, quiet=0;
 
 // الأوامر بالإنكليزي
@@ -36,7 +36,8 @@ const WORDS={ball:'ball circle',rect:'rectangle square box',tri:'triangle pyrami
  jump:'jump',dance:'dance dancing',big:'big bigger large',small:'small smaller little',normal:'normal reset',
  happy:'happy smile laugh',sad:'sad cry',angry:'angry mad',sleep:'sleep',
  red:'red',green:'green',purple:'purple',pink:'pink',gold:'gold golden yellow',blue:'blue',rainbow:'rainbow',hello:'hello hi hey',
- fire:'fire flame burn',bolt:'lightning thunder electric',ice:'ice freeze snow frozen',fly:'fly flying flight',back:'back return',portal:'portal appear'};
+ fire:'fire flame burn',bolt:'lightning thunder electric',ice:'ice freeze snow frozen',fly:'fly flying flight',back:'back return',portal:'portal appear',
+ giant:'giant huge',dragon:'dragon',army:'army clone clones soldiers',explode:'explode break scatter',assemble:'assemble gather together'};
 const MAP={}; for(const [c,w] of Object.entries(WORDS)) w.split(' ').forEach(x=>MAP[x]=c);
 const clean=t=>t.toLowerCase().replace(/what's/g,'what is').replace(/who's/g,'who is').replace(/don't/g,'dont').replace(/[^a-z\s]/g,' ').replace(/\s+/g,' ').trim();
 function parse(text){
@@ -54,6 +55,12 @@ function run(c){
  if(c==='fly'){bot.fly=now;sfx('fly');return}
  if(c==='back'){bot.fly=0;return}
  if(c==='portal'){bot.born=now;sfx('portal');return}
+ if(c==='giant'){bot.giant=now+8000;sfx('giant');return}
+ if(c==='army'){bot.army=true;sfx('portal');return}
+ if(c==='explode'){bot.apart=now+6000;sfx('bolt');return}
+ if(c==='assemble'){bot.apart=0;sfx('ice');return}
+ if(c==='dragon'){bot.shape='dragon';sfx('giant');return}
+ if(c==='normal'){bot.giant=0;bot.army=false;bot.apart=0}
  sfx('beep');
  if(['ball','rect','tri','robot'].includes(c)) bot.shape=c;
  else if(c in COLORS){bot.hue=COLORS[c];bot.rainbow=false}
@@ -89,6 +96,7 @@ function sfx(k){
  else if(k==='ice'){for(let i=0;i<8;i++)tone(1400+i*220,2400+i*200,.35,'triangle',.08,i*.09)}
  else if(k==='fly'){tone(200,900,1.2,'sine',.15);noise(1.2,900,.3)}
  else if(k==='portal'){tone(120,1200,.9,'sawtooth',.08);tone(1200,500,.6,'sine',.12,.5)}
+ else if(k==='giant'){tone(160,35,1.4,'sawtooth',.2);noise(1.2,120,.9)}
  else tone(700,1100,.1);
 }
 function reply(t){
@@ -174,7 +182,7 @@ async function loadTracker(){
 }
 $('go').onclick=async()=>{
  if(started) return; started=true; $('go').textContent='Loading...'; actx=actx||new AudioContext(); reply('Hello, I am ready');
- try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v9'; $('say').textContent='Show your palm to the camera'}
+ try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v10'; $('say').textContent='Show your palm to the camera'}
  catch(e){started=false; $('go').textContent='Try again'; $('say').textContent='Failed: '+e.message}
 };
 document.querySelectorAll('#pw button').forEach(b=>b.onclick=()=>{actx=actx||new AudioContext();run(b.dataset.c);if(!(hand&&bot.show))$('say').textContent='Show your palm first'});
@@ -269,6 +277,54 @@ function effects(t,a){
  }
  return type;
 }
+// ---- التنين
+const D=shapes.dragon=new THREE.Group(); body.add(D);
+const oval=(o,sx,sy,sz)=>{o.scale.set(sx,sy,sz);return o};
+oval(solid(D,ball(.55),0,-.3,0,12),1.25,.85,.8);
+oval(solid(D,cap(.19,.5),.55,.2,0),1,1,1).rotation.z=-.6;
+oval(solid(D,ball(.34),.85,.68,0,12),1.2,.9,.9);
+solid(D,new THREE.BoxGeometry(.46,.2,.32),1.3,.6,0);
+for(const s of [-1,1]){
+ const horn=solid(D,new THREE.ConeGeometry(.08,.42,6),.68,1.05,s*.17); horn.rotation.z=.6;
+ add(D,ball(.07),eyeM,1.02,.78,s*.27);
+ solid(D,cap(.11,.22),.3,-.88,s*.28); solid(D,cap(.11,.22),-.4,-.88,s*.28);
+}
+for(let i=0;i<5;i++) solid(D,ball(.24-i*.038),-.75-i*.27,-.4+i*i*.05,0,12);
+const wingShape=new THREE.Shape(); wingShape.moveTo(0,0);
+for(const [x,y] of [[-.5,1.25],[-1.75,1.05],[-1.3,.75],[-1.5,.35],[-.95,.4],[-.85,.05]]) wingShape.lineTo(x,y);
+const wings=[-1,1].map(s=>{const w=new THREE.Group(); w.position.set(0,-.05,s*.35); D.add(w); solid(w,new THREE.ShapeGeometry(wingShape),0,0,0); return {w,s}});
+const breath=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial({color:0xff8a1f,size:8,sizeAttenuation:false,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+const bp=new Float32Array(120*3); breath.geometry.setAttribute('position',new THREE.BufferAttribute(bp,3)); breath.frustumCulled=false; D.add(breath);
+// ---- التفكك والتجمع
+const N=1400, home=new Float32Array(N*3), away=new Float32Array(N*3), now3=new Float32Array(N*3);
+const cloud=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial({size:3.5,sizeAttenuation:false,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+cloud.geometry.setAttribute('position',new THREE.BufferAttribute(now3,3)); cloud.frustumCulled=false; body.add(cloud);
+function sample(){
+ const g3=shapes[bot.shape], pts=[], v=new THREE.Vector3(); g3.updateMatrixWorld(true);
+ const inv=g3.matrixWorld.clone().invert();
+ g3.traverse(m=>{if(!m.isMesh)return; const a=m.geometry.attributes.position, mat=inv.clone().multiply(m.matrixWorld);
+  for(let i=0;i<a.count;i++){v.fromBufferAttribute(a,i).applyMatrix4(mat);pts.push(v.x,v.y,v.z)}});
+ const n=pts.length/3;
+ for(let i=0;i<N;i++){
+  const k=Math.random()*n|0; home.set(pts.slice(k*3,k*3+3),i*3);
+  const a=Math.random()*7, b=Math.acos(Math.random()*2-1), d=1.8+Math.random()*2;
+  away.set([Math.sin(b)*Math.cos(a)*d,Math.cos(b)*d,Math.sin(b)*Math.sin(a)*d],i*3);
+ }
+}
+// ---- جيش الروبوتات
+const army=new THREE.Group(); root.add(army); let armyShape='';
+function march(t){
+ army.visible=bot.army; if(!bot.army){armyShape='';return}
+ if(armyShape!==bot.shape){
+  armyShape=bot.shape; army.clear();
+  const unit=new THREE.Group(); unit.add(shapes[bot.shape].clone(), ...(['robot','dragon'].includes(bot.shape)?[]:[face.clone()]));
+  if(bot.shape==='robot') unit.add(face.clone());
+  for(let i=0;i<5;i++) army.add(unit.clone());
+ }
+ army.children.forEach((u,i)=>{const a=t/1100+i*Math.PI*.4;
+  u.position.set(Math.cos(a)*2.7,Math.sin(a)*.75-.2+Math.abs(Math.sin(t/220+i))*.18,Math.sin(a)*2);
+  u.scale.setScalar(.42); u.rotation.y=Math.sin(t/700+i)*.5});
+}
 function draw(x,y,r,t){
  const h=(bot.rainbow?t/12%360:bot.hue)/360, flick=Math.random()<.015?.55:1, a=bot.show*flick;
  const power=effects(t,a);
@@ -279,7 +335,15 @@ function draw(x,y,r,t){
  const dancing=t<bot.dance;
  body.rotation.set(.12,dancing?t/220:Math.sin(t/1400)*.55+Math.max(-.4,Math.min(.4,bot.vx/r)),dancing?Math.sin(t/120)*.25:0);
  for(const k in shapes) shapes[k].visible=k===bot.shape;
- const robot=bot.shape==='robot'; face.position.set(0,robot?.48:bot.shape==='tri'?-.3:0,robot?.67:bot.shape==='rect'?.62:bot.shape==='ball'?.95:.8);
+ const isDragon=bot.shape==='dragon';
+ if(isDragon){
+  if(!dancing) body.rotation.y=-.45+Math.sin(t/1500)*.35;
+  wings.forEach(({w,s})=>w.rotation.x=s*(.35+Math.sin(t/170)*.55));
+  breath.visible=power==='fire'||t%5000<1400; breath.material.opacity=a;
+  for(let i=0;i<120;i++){const k=(t/600+i*.618)%1, an=i*2.4; bp.set([1.55+k*1.9,.58+Math.sin(an)*k*.45,Math.cos(an)*k*.45],i*3)}
+  breath.geometry.attributes.position.needsUpdate=true;
+ }
+ face.visible=!isDragon; const robot=bot.shape==='robot'; face.position.set(0,robot?.48:bot.shape==='tri'?-.3:0,robot?.67:bot.shape==='rect'?.62:bot.shape==='ball'?.95:.8);
  const blink=t%3200<130;
  for(const e of eyes){
   const flat=blink||bot.mood==='sleep'||bot.mood==='angry';
@@ -296,6 +360,17 @@ function draw(x,y,r,t){
   dust.set([Math.cos(an)*d,-1.4+k*3,Math.sin(an)*d],i*3);
  }
  dustGeo.attributes.position.needsUpdate=true;
+ march(t);
+ const want=t<bot.apart?1:0;
+ if(want&&bot.ap<.02) sample();
+ bot.ap+=(want-bot.ap)*.07; const solidNow=bot.ap<.12;
+ shapes[bot.shape].visible=solidNow; face.visible=solidNow&&!isDragon;
+ cloud.visible=!solidNow||want===1;
+ if(cloud.visible){
+  cloud.material.color.setHSL(h,1,.75); cloud.material.opacity=a;
+  for(let i=0;i<N*3;i++) now3[i]=home[i]+(away[i]-home[i])*bot.ap+Math.sin(t/300+i)*.07*bot.ap;
+  cloud.geometry.attributes.position.needsUpdate=true;
+ }
  // البوابة
  const k=(t-bot.born)/1400; portal.visible=k>=0&&k<1;
  if(portal.visible){portal.position.set(root.position.x,root.position.y,-200);portal.scale.setScalar(r*Math.sin(Math.PI*k)*1.15);pRings.forEach((m,i)=>m.rotation.z=t/(120+i*60)*(i%2?-1:1));root.scale.multiplyScalar(Math.min(1,.15+k*1.6))}
@@ -327,17 +402,21 @@ function frame(t){
  bot.show=Math.max(0,Math.min(1,bot.show+(present?.1:-.08)));
  if(!hand||!bot.show) return;
  bot.now+=(bot.scale-bot.now)*.12;
- const r=Math.max(18,hand.size*.42*bot.now), [px,py]=hand.palm;
+ bot.g+=((t<bot.giant?1:0)-bot.g)*.08;
+ let r=Math.max(18,hand.size*.42*bot.now); const [px,py]=hand.palm;
+ r+=(Math.min(W*.25,H*.16)-r)*bot.g;
  const tx=Math.max(r*1.3,Math.min(W-r*1.3,px)), ty=Math.max(r*1.8,Math.min(H-r*1.5,py-r*1.8));
  if(bot.show<.15){bot.x=tx;bot.y=ty;bot.vx=bot.vy=0}
  let gx=tx, gy=ty;
  if(bot.fly&&t-bot.fly<6000){const q=(t-bot.fly)/1000*2.1; gx=W/2+Math.sin(q)*W*.33; gy=H*.38-Math.cos(q*1.4)*H*.2}
+ gx+=(W/2-gx)*bot.g; gy+=(H*.45-gy)*bot.g;
  bot.vx=bot.vx*.6+(gx-bot.x)*.2; bot.vy=bot.vy*.6+(gy-bot.y)*.2; bot.x+=bot.vx; bot.y+=bot.vy;
  const k=(t-bot.jump)/700, up=k>0&&k<1?Math.sin(Math.PI*k)*hand.size*1.6:0;
  const glow=g.createRadialGradient(px,py,0,px,py,hand.size*1.3);
  glow.addColorStop(0,`hsla(${bot.hue},100%,65%,${.45*bot.show})`); glow.addColorStop(1,'transparent');
  g.fillStyle=glow; g.fillRect(0,0,W,H);
- draw(bot.x,bot.y-up+Math.sin(t/400)*r*.06,r,t);
+ const shake=t<bot.giant&&bot.giant-t>6800?Math.sin(t/25)*9:0;
+ draw(bot.x+shake,bot.y-up+Math.sin(t/400)*r*.06-shake,r,t);
 }
 requestAnimationFrame(frame);
 </script>
