@@ -3,36 +3,40 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Little Robot v7</title>
+<title>Little Robot v9</title>
 <style>
 :root{--night:#04101f;--holo:#6ee6ff;--deep:#0f6dff;--text:#eafaff}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--text);font-family:system-ui,sans-serif}
 canvas{position:fixed;inset:0;width:100%;height:100%}
-#say{position:fixed;inset:auto 12px calc(76px + env(safe-area-inset-bottom));text-align:center;font-size:18px;text-shadow:0 1px 4px #000}
+#say{position:fixed;inset:auto 12px calc(130px + env(safe-area-inset-bottom));text-align:center;font-size:18px;text-shadow:0 1px 4px #000}
 #bar{position:fixed;inset:auto 12px calc(14px + env(safe-area-inset-bottom));display:flex;gap:10px}
 #mic{position:fixed;inset:calc(10px + env(safe-area-inset-top)) 12px auto;text-align:center;text-shadow:0 1px 4px #000}
 button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;background:#04101fcc;color:var(--text);font:inherit;font-size:17px}
 #go{background:var(--deep)}
+#pw{position:fixed;inset:auto 12px calc(76px + env(safe-area-inset-bottom));display:flex;gap:6px}
+#pw button{padding:9px 0;font-size:15px}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="mic"></div>
-<div id="say">v7 English. Tap Start and allow camera and mic</div>
-<div id="bar"><button id="go">Start v7</button><button id="flip">Flip camera</button></div>
+<div id="say">v9 English. Tap Start and allow camera and mic</div>
+<div id="pw"><button data-c="fire">Fire</button><button data-c="bolt">Bolt</button><button data-c="ice">Ice</button><button data-c="fly">Fly</button><button data-c="portal">Portal</button></div>
+<div id="bar"><button id="go">Start v9</button><button id="flip">Flip camera</button></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=document.createElement('video');
 video.playsInline=true; video.muted=true;
 const COLORS={blue:200,red:355,green:120,purple:275,pink:320,gold:42};
-const bot={x:0,y:0,vx:0,vy:0,shape:'robot',hue:200,rainbow:false,scale:1,now:1,jump:0,dance:0,mood:'normal',show:0};
+const bot={x:0,y:0,vx:0,vy:0,shape:'robot',hue:200,rainbow:false,scale:1,now:1,jump:0,dance:0,fly:0,born:-1e9,power:null,mood:'normal',show:0};
 let tracker=null, facing='user', hand=null, seen=0, speaking=false, started=false, quiet=0;
 
 // الأوامر بالإنكليزي
 const WORDS={ball:'ball circle',rect:'rectangle square box',tri:'triangle pyramid',robot:'robot',
  jump:'jump',dance:'dance dancing',big:'big bigger large',small:'small smaller little',normal:'normal reset',
  happy:'happy smile laugh',sad:'sad cry',angry:'angry mad',sleep:'sleep',
- red:'red',green:'green',purple:'purple',pink:'pink',gold:'gold golden yellow',blue:'blue',rainbow:'rainbow',hello:'hello hi hey'};
+ red:'red',green:'green',purple:'purple',pink:'pink',gold:'gold golden yellow',blue:'blue',rainbow:'rainbow',hello:'hello hi hey',
+ fire:'fire flame burn',bolt:'lightning thunder electric',ice:'ice freeze snow frozen',fly:'fly flying flight',back:'back return',portal:'portal appear'};
 const MAP={}; for(const [c,w] of Object.entries(WORDS)) w.split(' ').forEach(x=>MAP[x]=c);
 const clean=t=>t.toLowerCase().replace(/what's/g,'what is').replace(/who's/g,'who is').replace(/don't/g,'dont').replace(/[^a-z\s]/g,' ').replace(/\s+/g,' ').trim();
 function parse(text){
@@ -45,6 +49,12 @@ function parse(text){
  return out;
 }
 function run(c){
+ const now=performance.now();
+ if(c==='fire'||c==='bolt'||c==='ice'){bot.power={type:c,end:now+3500};sfx(c);return}
+ if(c==='fly'){bot.fly=now;sfx('fly');return}
+ if(c==='back'){bot.fly=0;return}
+ if(c==='portal'){bot.born=now;sfx('portal');return}
+ sfx('beep');
  if(['ball','rect','tri','robot'].includes(c)) bot.shape=c;
  else if(c in COLORS){bot.hue=COLORS[c];bot.rainbow=false}
  else if(c==='rainbow') bot.rainbow=true;
@@ -55,6 +65,31 @@ function run(c){
  else if(c==='normal') Object.assign(bot,{shape:'robot',hue:200,rainbow:false,scale:1,mood:'normal'});
  else if(c==='hello') reply('Hello! Nice to see you');
  else bot.mood=c;
+}
+// ---- الأصوات المؤثرة
+let actx=null;
+function tone(f1,f2,dur,type='sine',vol=.15,delay=0){
+ const o=actx.createOscillator(), a=actx.createGain(), t=actx.currentTime+delay;
+ o.type=type; o.frequency.setValueAtTime(f1,t); o.frequency.exponentialRampToValueAtTime(f2,t+dur);
+ a.gain.setValueAtTime(vol,t); a.gain.exponentialRampToValueAtTime(.001,t+dur);
+ o.connect(a).connect(actx.destination); o.start(t); o.stop(t+dur);
+}
+function noise(dur,freq,vol){
+ const b=actx.createBuffer(1,actx.sampleRate*dur,actx.sampleRate), d=b.getChannelData(0);
+ for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*(1-i/d.length);
+ const n=actx.createBufferSource(), f=actx.createBiquadFilter(), a=actx.createGain();
+ n.buffer=b; f.type='bandpass'; f.frequency.value=freq; a.gain.value=vol;
+ n.connect(f).connect(a).connect(actx.destination); n.start();
+}
+function sfx(k){
+ if(!actx) return;
+ actx.resume();
+ if(k==='fire'){noise(2.5,500,.7);tone(90,45,1.5,'sawtooth',.1)}
+ else if(k==='bolt'){noise(.5,2500,.8);for(let i=0;i<6;i++)tone(1800,80,.12,'square',.08,i*.16)}
+ else if(k==='ice'){for(let i=0;i<8;i++)tone(1400+i*220,2400+i*200,.35,'triangle',.08,i*.09)}
+ else if(k==='fly'){tone(200,900,1.2,'sine',.15);noise(1.2,900,.3)}
+ else if(k==='portal'){tone(120,1200,.9,'sawtooth',.08);tone(1200,500,.6,'sine',.12,.5)}
+ else tone(700,1100,.1);
 }
 function reply(t){
  $('say').textContent=t;
@@ -112,6 +147,7 @@ function listen(){
   if(ASK.test(q)){ if(final) answer(t); return }        // سؤال: ما منعتبره أمر
   const found=parse(t);
   found.forEach(c=>{if(!done.has(c)){done.add(c);run(c)}});
+  if(found.length) $('say').textContent+=' ✓ '+found.join(', ');
   if(final&&!found.length&&/joke|story|time|name|[0-9]/.test(clean(t)+t)) answer(t);
  };
  rec.onerror=e=>{
@@ -137,10 +173,12 @@ async function loadTracker(){
  tracker=await make('GPU').catch(()=>make('CPU'));
 }
 $('go').onclick=async()=>{
- if(started) return; started=true; $('go').textContent='Loading...'; reply('Hello, I am ready');
- try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v7'; $('say').textContent='Show your palm to the camera'}
+ if(started) return; started=true; $('go').textContent='Loading...'; actx=actx||new AudioContext(); reply('Hello, I am ready');
+ try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v9'; $('say').textContent='Show your palm to the camera'}
  catch(e){started=false; $('go').textContent='Try again'; $('say').textContent='Failed: '+e.message}
 };
+document.querySelectorAll('#pw button').forEach(b=>b.onclick=()=>{actx=actx||new AudioContext();run(b.dataset.c);if(!(hand&&bot.show))$('say').textContent='Show your palm first'});
+addEventListener('error',e=>$('mic').textContent='Error: '+e.message+' (line '+e.lineno+')');
 $('flip').onclick=async()=>{facing=facing==='user'?'environment':'user'; if(started) await camera().catch(e=>$('say').textContent=e.message)};
 
 // الرسم
@@ -195,9 +233,46 @@ const dust=new Float32Array(60*3);
 const dustGeo=new THREE.BufferGeometry(); dustGeo.setAttribute('position',new THREE.BufferAttribute(dust,3));
 const dustM=new THREE.PointsMaterial({size:4,sizeAttenuation:false,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
 root.add(new THREE.Points(dustGeo,dustM));
+const FX=180, fxPos=new Float32Array(FX*3), fxGeo=new THREE.BufferGeometry();
+fxGeo.setAttribute('position',new THREE.BufferAttribute(fxPos,3));
+const fxM=new THREE.PointsMaterial({size:7,sizeAttenuation:false,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
+const fx=new THREE.Points(fxGeo,fxM); root.add(fx);
+const boltPos=new Float32Array(6*8*2*3), boltGeo=new THREE.BufferGeometry();
+boltGeo.setAttribute('position',new THREE.BufferAttribute(boltPos,3));
+const bolts=new THREE.LineSegments(boltGeo,new THREE.LineBasicMaterial({color:0xfff6a0,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false})); root.add(bolts);
+fx.frustumCulled=bolts.frustumCulled=false;
+const portal=new THREE.Group(); scene.add(portal);
+const pRings=[1,.75,.5].map((s,i)=>add(portal,new THREE.TorusGeometry(s*2,.05,8,48,Math.PI*1.7),glowMat(.9,i%2?0x66ffff:0x3377ff)));
+const pDisc=add(portal,new THREE.CircleGeometry(1.9,40),glowMat(.25,0x2299ff));
+function effects(t,a){
+ const type=t<bot.power?.end?bot.power.type:null;
+ fx.visible=type==='fire'||type==='ice'; bolts.visible=type==='bolt';
+ if(fx.visible){
+  fxM.color.set(type==='fire'?0xff7a1a:0xcdf6ff); fxM.opacity=a;
+  for(let i=0;i<FX;i++){
+   const k=(t/(type==='fire'?900:2200)+i*.618)%1, an=i*2.4+(type==='fire'?Math.sin(t/200+i):t/1600);
+   const d=type==='fire'?(1.2*(1-k)+.1)*((i%9)/9+.2):.5+(i%11)*.14;
+   fxPos.set([Math.cos(an)*d, type==='fire'?-1.3+k*3.4:2-k*3.5, Math.sin(an)*d],i*3);
+  }
+  fxGeo.attributes.position.needsUpdate=true;
+ }
+ if(bolts.visible){
+  let n=0;
+  for(let b=0;b<6;b++){
+   const an=Math.random()*7; let x=0,y=0;
+   for(let j=1;j<=8;j++){
+    const nx=Math.cos(an)*j*.3+(Math.random()-.5)*.45, ny=Math.sin(an)*j*.3+(Math.random()-.5)*.45;
+    boltPos.set([x,y,1,nx,ny,1],n); n+=6; x=nx; y=ny;
+   }
+  }
+  boltGeo.attributes.position.needsUpdate=true;
+ }
+ return type;
+}
 function draw(x,y,r,t){
  const h=(bot.rainbow?t/12%360:bot.hue)/360, flick=Math.random()<.015?.55:1, a=bot.show*flick;
- uni.color.value.setHSL(h,1,.52); uni.time.value=t/1000; uni.alpha.value=a;
+ const power=effects(t,a);
+ uni.color.value.setHSL(power?{fire:.06,bolt:.14,ice:.52}[power]:h,1,power==='ice'?.75:.52); uni.time.value=t/1000; uni.alpha.value=a;
  for(const [m,o] of [[lineM,.45],[beamM,.1],[ringM,.85],[orbit.material,.45],[dustM,.9]]){m.color.setHSL(h,1,.65);m.opacity=o*a}
  eyeM.opacity=a; darkM.opacity=.7*a;
  root.position.set(x,cam.top-y,0); root.scale.setScalar(r*(.6+.4*bot.show));
@@ -221,6 +296,9 @@ function draw(x,y,r,t){
   dust.set([Math.cos(an)*d,-1.4+k*3,Math.sin(an)*d],i*3);
  }
  dustGeo.attributes.position.needsUpdate=true;
+ // البوابة
+ const k=(t-bot.born)/1400; portal.visible=k>=0&&k<1;
+ if(portal.visible){portal.position.set(root.position.x,root.position.y,-200);portal.scale.setScalar(r*Math.sin(Math.PI*k)*1.15);pRings.forEach((m,i)=>m.rotation.z=t/(120+i*60)*(i%2?-1:1));root.scale.multiplyScalar(Math.min(1,.15+k*1.6))}
  ren.render(scene,cam);
 }
 let lastTime=-1;
@@ -245,13 +323,16 @@ function frame(t){
   }
  }
  const present=hand&&t-seen<400;
+ if(present&&bot.show===0){bot.born=t;sfx('portal')}
  bot.show=Math.max(0,Math.min(1,bot.show+(present?.1:-.08)));
  if(!hand||!bot.show) return;
  bot.now+=(bot.scale-bot.now)*.12;
  const r=Math.max(18,hand.size*.42*bot.now), [px,py]=hand.palm;
  const tx=Math.max(r*1.3,Math.min(W-r*1.3,px)), ty=Math.max(r*1.8,Math.min(H-r*1.5,py-r*1.8));
  if(bot.show<.15){bot.x=tx;bot.y=ty;bot.vx=bot.vy=0}
- bot.vx=bot.vx*.6+(tx-bot.x)*.2; bot.vy=bot.vy*.6+(ty-bot.y)*.2; bot.x+=bot.vx; bot.y+=bot.vy;
+ let gx=tx, gy=ty;
+ if(bot.fly&&t-bot.fly<6000){const q=(t-bot.fly)/1000*2.1; gx=W/2+Math.sin(q)*W*.33; gy=H*.38-Math.cos(q*1.4)*H*.2}
+ bot.vx=bot.vx*.6+(gx-bot.x)*.2; bot.vy=bot.vy*.6+(gy-bot.y)*.2; bot.x+=bot.vx; bot.y+=bot.vy;
  const k=(t-bot.jump)/700, up=k>0&&k<1?Math.sin(Math.PI*k)*hand.size*1.6:0;
  const glow=g.createRadialGradient(px,py,0,px,py,hand.size*1.3);
  glow.addColorStop(0,`hsla(${bot.hue},100%,65%,${.45*bot.show})`); glow.addColorStop(1,'transparent');
