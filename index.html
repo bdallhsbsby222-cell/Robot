@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Little Robot v10</title>
+<title>Little Robot v11</title>
 <style>
 :root{--night:#04101f;--holo:#6ee6ff;--deep:#0f6dff;--text:#eafaff}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--text);font-family:system-ui,sans-serif}
@@ -20,15 +20,15 @@ button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;backg
 <body>
 <canvas id="c"></canvas>
 <div id="mic"></div>
-<div id="say">v10 English. Tap Start and allow camera and mic</div>
+<div id="say">v11 English. Tap Start and allow camera and mic</div>
 <div id="pw"><button data-c="fire">Fire</button><button data-c="bolt">Bolt</button><button data-c="ice">Ice</button><button data-c="fly">Fly</button><button data-c="portal">Portal</button><button data-c="giant">Giant</button><button data-c="dragon">Dragon</button><button data-c="army">Army</button><button data-c="explode">Break</button><button data-c="assemble">Join</button></div>
-<div id="bar"><button id="go">Start v10</button><button id="flip">Flip camera</button></div>
+<div id="bar"><button id="go">Start v11</button><button id="flip">Flip camera</button></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=document.createElement('video');
 video.playsInline=true; video.muted=true;
 const COLORS={blue:200,red:355,green:120,purple:275,pink:320,gold:42};
-const bot={x:0,y:0,vx:0,vy:0,shape:'robot',hue:200,rainbow:false,scale:1,now:1,jump:0,dance:0,giant:0,g:0,army:false,apart:0,ap:0,fly:0,born:-1e9,power:null,mood:'normal',show:0};
+const bot={x:0,y:0,vx:0,vy:0,shape:'robot',hue:270,rainbow:false,scale:1,now:1,jump:0,dance:0,giant:0,g:0,army:false,apart:0,ap:0,fly:0,born:-1e9,power:null,mood:'normal',show:0};
 let tracker=null, facing='user', hand=null, seen=0, speaking=false, started=false, quiet=0;
 
 // الأوامر بالإنكليزي
@@ -69,7 +69,7 @@ function run(c){
  else if(c==='small') bot.scale=.65;
  else if(c==='jump') bot.jump=performance.now();
  else if(c==='dance'){bot.dance=performance.now()+3000;bot.shape='robot'}
- else if(c==='normal') Object.assign(bot,{shape:'robot',hue:200,rainbow:false,scale:1,mood:'normal'});
+ else if(c==='normal') Object.assign(bot,{shape:'robot',hue:270,rainbow:false,scale:1,mood:'normal'});
  else if(c==='hello') reply('Hello! Nice to see you');
  else bot.mood=c;
 }
@@ -182,7 +182,7 @@ async function loadTracker(){
 }
 $('go').onclick=async()=>{
  if(started) return; started=true; $('go').textContent='Loading...'; actx=actx||new AudioContext(); reply('Hello, I am ready');
- try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v10'; $('say').textContent='Show your palm to the camera'}
+ try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v11'; $('say').textContent='Show your palm to the camera'}
  catch(e){started=false; $('go').textContent='Try again'; $('say').textContent='Failed: '+e.message}
 };
 document.querySelectorAll('#pw button').forEach(b=>b.onclick=()=>{actx=actx||new AudioContext();run(b.dataset.c);if(!(hand&&bot.show))$('say').textContent='Show your palm first'});
@@ -213,17 +213,45 @@ const root=new THREE.Group(), body=new THREE.Group(), base=new THREE.Group(); sc
 const shapes={robot:new THREE.Group(),ball:new THREE.Group(),rect:new THREE.Group(),tri:new THREE.Group()};
 body.add(...Object.values(shapes));
 const R=shapes.robot, arms=[];
-solid(R,ball(.78),0,.5,0,12).scale.set(1.1,.85,.9);
-solid(R,cap(.36,.28),0,-.45,0,20);
+const V=(x,y,z=0)=>new THREE.Vector3(x,y,z), poly=(r,d=0)=>new THREE.IcosahedronGeometry(r,d), rock=r=>new THREE.DodecahedronGeometry(r);
+const sc=(o,x,y,z)=>{o.scale.set(x,y,z);return o};
+function limb(g3,a,b,r1,r2){const d=b.clone().sub(a), m=solid(g3,new THREE.CylinderGeometry(r2,r1,d.length(),6,2),0,0,0,1);
+ m.position.copy(a).addScaledVector(d,.5); m.quaternion.setFromUnitVectors(V(0,1,0),d.normalize()); return m}
+const lathe=(pts,y=0)=>sc(solid(R,new THREE.LatheGeometry(pts.map(q=>new THREE.Vector2(...q)),10),0,y,0,1),1,1,.62);
+// الرأس
+sc(solid(R,poly(.36,1),0,1.17,0,1),.92,1.12,.95);
+sc(solid(R,new THREE.ConeGeometry(.24,.3,6),0,.86,.08,1),1,1,.8).rotation.x=Math.PI;
+const robotEyes=[-1,1].map(s=>{const sh=new THREE.Shape(); sh.moveTo(-s*.1,-.03); sh.lineTo(s*.12,.07); sh.lineTo(s*.08,-.03); sh.closePath();
+ return {s,m:add(R,new THREE.ShapeGeometry(sh),eyeM,s*.14,1.17,.37)}});
 for(const s of [-1,1]){
- solid(R,ball(.18),s*.88,.5,0);
- solid(R,cap(.14,.24),s*.24,-1,0);
- const a=new THREE.Group(); a.position.set(s*.46,-.25,0); R.add(a); arms.push(a);
- solid(a,cap(.11,.34),0,-.27,0); solid(a,ball(.15),0,-.58,0);
+ solid(R,new THREE.CylinderGeometry(.16,.16,.12,12),s*.37,1.17,0).rotation.z=Math.PI/2;
+ add(R,new THREE.TorusGeometry(.1,.018,6,24),ringM,s*.44,1.17,0).rotation.y=Math.PI/2;
+ solid(R,new THREE.ConeGeometry(.06,.62,4),s*.42,1.6,0).rotation.z=-s*.12;
+ limb(R,V(s*.06,.96),V(s*.14,.6,.05),.04,.04);
 }
-add(R,new THREE.CylinderGeometry(.025,.025,.34),ringM,0,1.3,0);
-const tip=add(R,ball(.11),eyeM,0,1.52,0);
-const core=add(R,new THREE.OctahedronGeometry(.17),eyeM,0,-.4,.42);
+// الجذع
+limb(R,V(0,.6),V(0,.92),.15,.1);
+lathe([[.22,-.45],[.28,-.15],[.5,.18],[.6,.42],[.46,.58],[.14,.68]]);
+lathe([[.3,-1.3],[.44,-1],[.46,-.72],[.3,-.52],[.21,-.43]]);
+for(const s of [-1,1]){
+ sc(solid(R,rock(.27),s*.25,.34,.25,1),1.15,.8,.5).rotation.z=s*.2;
+ sc(solid(R,rock(.15),s*.12,-.08,.17,1),.85,1.1,.6); sc(solid(R,rock(.13),s*.1,-.34,.14,1),.85,1,.6);
+ sc(solid(R,rock(.27),s*.7,.43,0,1),1.05,1,1);
+}
+for(const [r,w] of [[.17,.022],[.1,.016]]) add(R,new THREE.TorusGeometry(r,w,8,32),ringM,0,.28,.46);
+const core=add(R,new THREE.CircleGeometry(.07,24),eyeM,0,.28,.46);
+// الذراع الممدودة بإيد مفتوحة
+function arm(s){const a=new THREE.Group(); a.position.set(s*.72,.4,0); R.add(a); arms.push(a); return a}
+const A=arm(-1);
+limb(A,V(0,0),V(-.22,-.52,.15),.14,.17); solid(A,rock(.14),-.22,-.52,.15,1);
+limb(A,V(-.22,-.52,.15),V(-.42,-.46,.8),.1,.17);
+sc(solid(A,rock(.17),-.45,-.43,.93,1),1.1,.55,1);
+for(let i=0;i<4;i++){const x=-.63+i*.12, a=V(x,-.42,1.02), b=V(x-.03+i*.02,-.3,1.2), c=V(x-.03+i*.02,-.12,1.2);
+ limb(A,a,b,.05,.042); limb(A,b,c,.04,.022)}
+limb(A,V(-.32,-.42,.93),V(-.18,-.28,1.05),.06,.045); limb(A,V(-.18,-.28,1.05),V(-.17,-.12,1.12),.042,.025);
+const B=arm(1);
+limb(B,V(0,0),V(.18,-.55),.14,.17); solid(B,rock(.13),.18,-.55,0,1);
+limb(B,V(.18,-.55),V(.24,-1.15,.1),.09,.15); sc(solid(B,rock(.13),.25,-1.27,.11,1),.8,1.2,.7);
 solid(shapes.ball,new THREE.IcosahedronGeometry(1,2),0,0,0,1);
 solid(shapes.rect,new THREE.BoxGeometry(1.6,1.35,1.2),0,0,0);
 solid(shapes.tri,new THREE.ConeGeometry(1.15,1.9,4),0,.1,0).rotation.y=Math.PI/4;
@@ -318,22 +346,51 @@ function march(t){
  if(armyShape!==bot.shape){
   armyShape=bot.shape; army.clear();
   const unit=new THREE.Group(); unit.add(shapes[bot.shape].clone(), ...(['robot','dragon'].includes(bot.shape)?[]:[face.clone()]));
-  if(bot.shape==='robot') unit.add(face.clone());
   for(let i=0;i<5;i++) army.add(unit.clone());
  }
  army.children.forEach((u,i)=>{const a=t/1100+i*Math.PI*.4;
   u.position.set(Math.cos(a)*2.7,Math.sin(a)*.75-.2+Math.abs(Math.sin(t/220+i))*.18,Math.sin(a)*2);
   u.scale.setScalar(.42); u.rotation.y=Math.sin(t/700+i)*.5});
 }
+function tex(w,h,paint){const c=document.createElement('canvas');c.width=w;c.height=h;paint(c.getContext('2d'));return new THREE.CanvasTexture(c)}
+const glowTex=tex(64,64,c=>{const f=c.createRadialGradient(32,32,0,32,32,32);f.addColorStop(0,'#fff');f.addColorStop(.25,'rgba(255,255,255,.55)');f.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=f;c.fillRect(0,0,64,64)});
+const tinted=[];
+function glow(parent,x,y,z,w,h,o){const m=new THREE.SpriteMaterial({map:glowTex,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,depthTest:false});
+ const sp=new THREE.Sprite(m); sp.position.set(x,y,z); sp.scale.set(w,h,1); parent.add(sp); tinted.push([m,o]); return sp}
+glow(R,0,.28,.5,.8,.8,.9); glow(R,-.15,1.17,.42,.4,.22,.8); glow(R,.15,1.17,.42,.4,.22,.8);
+glow(base,0,-1.36,.4,2.3,.55,1); glow(base,0,-1.05,0,1.6,1.3,.45);
+// المنصة
+add(base,new THREE.CylinderGeometry(1.2,1.28,.16,40),new THREE.MeshBasicMaterial({color:0x0b0418,transparent:true,opacity:.85}),0,-1.48,0);
+for(const r of [1.16,.92,.62]) add(base,new THREE.TorusGeometry(r,.018,6,64),ringM,0,-1.39,0).rotation.x=Math.PI/2;
+for(let i=0;i<14;i++){const a=i*Math.PI/7, m=add(base,new THREE.BoxGeometry(.24,.05,.03),eyeM,Math.sin(a)*1.26,-1.48,Math.cos(a)*1.26); m.rotation.y=a}
+const bands=[[1.3,-.55],[1.45,-.72],[1.15,1.5]].map(([r,y],i)=>add(root,new THREE.TorusGeometry(r,.012,6,80,Math.PI*1.7),ringM,0,y,0));
+// الشاشات
+const hud=new THREE.Group(); root.add(hud);
+function panel(x,y,w,art){
+ const map=tex(256,180,c=>{c.strokeStyle=c.fillStyle='#fff';c.lineWidth=3;c.fillStyle='rgba(255,255,255,.08)';
+  c.beginPath();c.moveTo(14,4);c.lineTo(252,4);c.lineTo(252,162);c.lineTo(238,176);c.lineTo(4,176);c.lineTo(4,14);c.closePath();c.fill();c.stroke();
+  c.fillStyle='#fff';c.lineWidth=2;art(c)});
+ const m=new THREE.MeshBasicMaterial({map,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+ const q=add(hud,new THREE.PlaneGeometry(w,w*.7),m,x,y,0); tinted.push([m,.95]); return q}
+const ring=(c,x,y,a,b=a)=>{c.beginPath();c.ellipse(x,y,a,b,0,0,7);c.stroke()};
+const line=(c,p)=>{c.beginPath();p.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.stroke()};
+const panels=[
+ panel(-1.8,1.05,1.15,c=>{ring(c,128,90,70);for(const a of [20,45]){ring(c,128,90,a,70);ring(c,128,90,70,a)}ring(c,128,90,96,22);
+  c.beginPath();c.ellipse(108,62,24,17,.5,0,7);c.ellipse(140,116,15,30,-.3,0,7);c.fill()}),
+ panel(1.82,.95,1.1,c=>{line(c,[[45,95],[48,30],[72,52],[104,52],[128,30],[131,95]]);ring(c,88,82,43,32);
+  line(c,[[20,145],[60,145],[72,120],[84,165],[96,135],[108,145],[150,145]]);for(let i=0;i<5;i++)c.fillRect(170,30+i*24,60-i%2*20,8)}),
+ panel(1.92,0,1.05,c=>{for(const a of [15,32,50,66])ring(c,160,90,a);line(c,[[160,24],[160,156]]);line(c,[[94,90],[226,90]]);
+  for(let i=0;i<6;i++)c.fillRect(20+i*11,150-(i*37%55),7,i*37%55+6);for(let i=0;i<4;i++)c.fillRect(20,24+i*14,55-i*7,5)})];
+let glowHue=-1;
 function draw(x,y,r,t){
  const h=(bot.rainbow?t/12%360:bot.hue)/360, flick=Math.random()<.015?.55:1, a=bot.show*flick;
  const power=effects(t,a);
  uni.color.value.setHSL(power?{fire:.06,bolt:.14,ice:.52}[power]:h,1,power==='ice'?.75:.52); uni.time.value=t/1000; uni.alpha.value=a;
- for(const [m,o] of [[lineM,.45],[beamM,.1],[ringM,.85],[orbit.material,.45],[dustM,.9]]){m.color.setHSL(h,1,.65);m.opacity=o*a}
+ for(const [m,o] of [[lineM,.8],[beamM,.1],[ringM,.85],[orbit.material,.45],[dustM,.9]]){m.color.setHSL(h,1,.65);m.opacity=o*a}
  eyeM.opacity=a; darkM.opacity=.7*a;
  root.position.set(x,cam.top-y,0); root.scale.setScalar(r*(.6+.4*bot.show));
  const dancing=t<bot.dance;
- body.rotation.set(.12,dancing?t/220:Math.sin(t/1400)*.55+Math.max(-.4,Math.min(.4,bot.vx/r)),dancing?Math.sin(t/120)*.25:0);
+ body.rotation.set(.08,dancing?t/220:Math.sin(t/1400)*(bot.shape==='robot'?.28:.55)+Math.max(-.4,Math.min(.4,bot.vx/r)),dancing?Math.sin(t/120)*.25:0);
  for(const k in shapes) shapes[k].visible=k===bot.shape;
  const isDragon=bot.shape==='dragon';
  if(isDragon){
@@ -343,7 +400,7 @@ function draw(x,y,r,t){
   for(let i=0;i<120;i++){const k=(t/600+i*.618)%1, an=i*2.4; bp.set([1.55+k*1.9,.58+Math.sin(an)*k*.45,Math.cos(an)*k*.45],i*3)}
   breath.geometry.attributes.position.needsUpdate=true;
  }
- face.visible=!isDragon; const robot=bot.shape==='robot'; face.position.set(0,robot?.48:bot.shape==='tri'?-.3:0,robot?.67:bot.shape==='rect'?.62:bot.shape==='ball'?.95:.8);
+ face.visible=!isDragon&&bot.shape!=='robot'; const robot=bot.shape==='robot'; face.position.set(0,robot?.48:bot.shape==='tri'?-.3:0,robot?.67:bot.shape==='rect'?.62:bot.shape==='ball'?.95:.8);
  const blink=t%3200<130;
  for(const e of eyes){
   const flat=blink||bot.mood==='sleep'||bot.mood==='angry';
@@ -351,8 +408,15 @@ function draw(x,y,r,t){
   e.arc.rotation.z=bot.mood==='sad'?Math.PI:0;
  }
  mouth.scale.y=speaking?1+3*Math.abs(Math.sin(t/90)):1;
- arms.forEach((m,i)=>{const s=i?1:-1; m.rotation.z=s*(speaking||dancing?1.1+Math.sin(t/130)*.6:.35+Math.sin(t/600)*.08)});
- core.rotation.y=t/400; tip.scale.setScalar(1+.25*Math.sin(t/180));
+ const lift=speaking||dancing?Math.sin(t/160)*.14:Math.sin(t/700)*.03;
+ arms[0].rotation.x=-lift; arms[1].rotation.z=dancing?1.2+Math.sin(t/130)*.6:0;
+ for(const e of robotEyes){e.m.rotation.z=bot.mood==='angry'?-e.s*.25:bot.mood==='sad'?-e.s*.55:0; e.m.scale.y=bot.mood==='sleep'||t%3200<130?.15:speaking?1+.3*Math.sin(t/80):1}
+ core.scale.setScalar(speaking?1+.35*Math.abs(Math.sin(t/90)):1+.08*Math.sin(t/300));
+ for(const [m,o] of tinted){m.color.setHSL(h,1,.68); m.opacity=o*a}
+ bands.forEach((m,i)=>m.rotation.set(Math.PI/2+.12*(i-1),Math.sin(t/900+i)*.12,t/(700+i*300)*(i%2?-1:1)));
+ panels.forEach((q,i)=>{q.position.z=Math.sin(t/800+i*2)*.15; q.rotation.y=(i?-.3:.3)+Math.sin(t/1200+i)*.08});
+ hud.visible=bot.shape==='robot'&&!bot.army&&t>=bot.apart&&t>=bot.giant;
+ const hq=Math.round(h*36)*10; if(hq!==glowHue){glowHue=hq; layer.style.filter=`drop-shadow(0 0 7px hsl(${hq},100%,60%))`}
  rings.forEach((m,i)=>{m.rotation.set(Math.PI/2-.0+.28,0,t/(500+i*250)*(i%2?-1:1))});
  orbit.rotation.set(1.25+Math.sin(t/900)*.2,Math.sin(t/1100)*.35,t/800);
  for(let i=0;i<60;i++){
@@ -364,7 +428,7 @@ function draw(x,y,r,t){
  const want=t<bot.apart?1:0;
  if(want&&bot.ap<.02) sample();
  bot.ap+=(want-bot.ap)*.07; const solidNow=bot.ap<.12;
- shapes[bot.shape].visible=solidNow; face.visible=solidNow&&!isDragon;
+ shapes[bot.shape].visible=solidNow; face.visible=solidNow&&!isDragon&&bot.shape!=='robot';
  cloud.visible=!solidNow||want===1;
  if(cloud.visible){
   cloud.material.color.setHSL(h,1,.75); cloud.material.opacity=a;
@@ -388,6 +452,7 @@ function frame(t){
  const s=Math.max(W/video.videoWidth,H/video.videoHeight), vw=video.videoWidth*s, vh=video.videoHeight*s,
   ox=(W-vw)/2, oy=(H-vh)/2, mirror=facing==='user';
  g.save(); if(mirror){g.translate(W,0);g.scale(-1,1)} g.drawImage(video,ox,oy,vw,vh); g.restore();
+ g.fillStyle='rgba(6,0,18,.38)'; g.fillRect(0,0,W,H);
  if(tracker&&video.currentTime!==lastTime){
   lastTime=video.currentTime;
   const p=tracker.detectForVideo(video,t).landmarks[0];
@@ -403,9 +468,9 @@ function frame(t){
  if(!hand||!bot.show) return;
  bot.now+=(bot.scale-bot.now)*.12;
  bot.g+=((t<bot.giant?1:0)-bot.g)*.08;
- let r=Math.max(18,hand.size*.42*bot.now); const [px,py]=hand.palm;
+ let r=Math.min(W/5,Math.max(30,hand.size*.55*bot.now)); const [px,py]=hand.palm;
  r+=(Math.min(W*.25,H*.16)-r)*bot.g;
- const tx=Math.max(r*1.3,Math.min(W-r*1.3,px)), ty=Math.max(r*1.8,Math.min(H-r*1.5,py-r*1.8));
+ const tx=Math.max(r*2.45,Math.min(W-r*2.45,px)), ty=Math.max(r*2,Math.min(H-r*1.7,py-r*1.9));
  if(bot.show<.15){bot.x=tx;bot.y=ty;bot.vx=bot.vy=0}
  let gx=tx, gy=ty;
  if(bot.fly&&t-bot.fly<6000){const q=(t-bot.fly)/1000*2.1; gx=W/2+Math.sin(q)*W*.33; gy=H*.38-Math.cos(q*1.4)*H*.2}
