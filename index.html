@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Little Robot v12</title>
+<title>Little Robot v13</title>
 <style>
 :root{--night:#04101f;--holo:#6ee6ff;--deep:#0f6dff;--text:#eafaff}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--text);font-family:system-ui,sans-serif}
@@ -21,15 +21,17 @@ button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;backg
 <body>
 <canvas id="c"></canvas>
 <div id="mic"></div>
-<div id="say">v12 English. Tap Start and allow camera and mic</div>
+<div id="say">v13 English. Tap Start and allow camera and mic</div>
 <div id="pw"><button data-c="fire">Fire</button><button data-c="bolt">Bolt</button><button data-c="ice">Ice</button><button data-c="fly">Fly</button><button data-c="portal">Portal</button><button data-c="giant">Giant</button><button data-c="dragon">Dragon</button><button data-c="army">Army</button><button data-c="explode">Break</button><button data-c="assemble">Join</button></div>
-<div id="bar"><button id="go">Start v12</button><button id="flip">Flip camera</button></div>
+<div id="bar"><button id="go">Start v13</button><button id="flip">Flip camera</button></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=document.createElement('video');
 video.playsInline=true; video.muted=true;
 const COLORS={blue:200,red:355,green:120,purple:275,pink:320,gold:42};
 const bot={x:0,y:0,vx:0,vy:0,shape:'robot',hue:270,rainbow:false,scale:1,now:1,jump:0,dance:0,giant:0,g:0,army:false,apart:0,ap:0,fly:0,born:-1e9,power:null,mood:'normal',show:0};
+let moodEnd=0, lastTalk=0, lastHand=0, waveEnd=0, detector=null, loadingEyes=null, found=null, vis=null;
+function setMood(m,ms=6000){bot.mood=m; moodEnd=m==='sleep'?Infinity:performance.now()+ms}
 let tracker=null, facing='user', hand=null, seen=0, speaking=false, started=false, quiet=0;
 
 // الأوامر بالإنكليزي
@@ -70,9 +72,9 @@ function run(c){
  else if(c==='small') bot.scale=.65;
  else if(c==='jump') bot.jump=performance.now();
  else if(c==='dance'){bot.dance=performance.now()+3000;bot.shape='robot'}
- else if(c==='normal') Object.assign(bot,{shape:'robot',hue:270,rainbow:false,scale:1,mood:'normal'});
- else if(c==='hello') reply('Hello! Nice to see you');
- else bot.mood=c;
+ else if(c==='normal') Object.assign(bot,{shape:'robot',hue:270,rainbow:false,scale:1}), setMood('normal');
+ else if(c==='hello') waveEnd=performance.now()+2500, setMood('happy',3000), reply('Hello! Nice to see you');
+ else setMood(c);
 }
 // ---- الأصوات المؤثرة
 let actx=null;
@@ -128,9 +130,9 @@ async function answer(text){
  if(has(/joke/)) return reply(pick(['Why did the robot go to the doctor? It had a virus','Why was the computer cold? It left its Windows open']));
  if(has(/story/)) return reply('A little robot was afraid of the dark. One night the power went out, and he found out that he was glowing. He was never afraid again');
  if(has(/thank/)) return reply('You are welcome');
- if(has(/i love you/)){bot.mood='happy';return reply('That is very kind of you')}
+ if(has(/i love you/)){setMood('happy');return reply('That is very kind of you')}
  if(has(/good morning/)) return reply('Good morning');
- if(has(/good night/)){bot.mood='sleep';return reply('Good night')}
+ if(has(/good night/)){setMood('sleep');return reply('Good night')}
  const topic=q.match(/^(?:who is|who was|what is|what are|tell me about) (?:a |an |the )?(.+)/);
  if(!topic) return reply('I do not know that yet');
  reply('Let me check');
@@ -151,8 +153,11 @@ function listen(){
  rec.onresult=e=>{
   if(speaking) return;
   const t=Array.from(e.results,x=>x[0].transcript).join(' ');
-  $('say').textContent='Heard: '+t; wait=300;
+  $('say').textContent='Heard: '+t; wait=300; lastTalk=performance.now();
+  if(bot.mood==='sleep'&&!/sleep|good night/i.test(t)){setMood('happy',2500);sfx('beep')}
   const q=clean(t), final=e.results[e.results.length-1].isFinal;
+  if(SEE.test(q)){ if(e.results[e.results.length-1].isFinal) look(); return }
+  if(/\bwave\b/.test(q)) waveEnd=performance.now()+2500;
   if(ASK.test(q)){ if(final) answer(t); return }        // سؤال: ما منعتبره أمر
   const found=parse(t);
   found.forEach(c=>{if(!done.has(c)){done.add(c);run(c)}});
@@ -173,6 +178,26 @@ async function camera(){
  video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720}}});
  await video.play();
 }
+const SEE=/what is (this|that|in my hand)|what (do|can) you see|can you see|look at (this|that|me)/;
+async function loadEyes(){
+ const make=delegate=>vis.v.ObjectDetector.createFromOptions(vis.files,{runningMode:'IMAGE',scoreThreshold:.3,maxResults:5,baseOptions:{delegate,
+  modelAssetPath:'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite'}});
+ detector=await make('GPU').catch(()=>make('CPU'));
+}
+async function look(){
+ if(!vis||!video.videoWidth) return reply('My eyes are not ready yet');
+ setMood('curious',7000); sfx('beep'); $('say').textContent='Scanning...';
+ try{
+  if(!detector){loadingEyes=loadingEyes||loadEyes(); await loadingEyes}
+  const all=detector.detect(video).detections;
+  // الأشخاص بآخر الأولوية لأن إيدك بتنحسب شخص
+  const d=all.find(x=>x.categories[0].categoryName!=='person')||all[0];
+  if(!d){setMood('sad',4000);return reply('I am not sure. Bring it closer, or flip the camera')}
+  const name=d.categories[0].categoryName, sure=Math.round(d.categories[0].score*100);
+  found={name,sure,box:d.boundingBox,end:performance.now()+5000};
+  reply(name==='person'?'I see a person. Hello there!':`I think this is ${/^[aeiou]/.test(name)?'an':'a'} ${name}. ${sure} percent sure`);
+ }catch(e){loadingEyes=null; reply('I could not open my eyes. Check your internet')}
+}
 async function loadTracker(){
  const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
  const v=await import(base+'/vision_bundle.mjs');
@@ -180,10 +205,11 @@ async function loadTracker(){
  const make=delegate=>v.HandLandmarker.createFromOptions(files,{runningMode:'VIDEO',numHands:1,baseOptions:{delegate,
   modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'}});
  tracker=await make('GPU').catch(()=>make('CPU'));
+ vis={v,files};
 }
 $('go').onclick=async()=>{
  if(started) return; started=true; $('go').textContent='Loading...'; actx=actx||new AudioContext(); reply('Hello, I am ready');
- try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v12'; $('say').textContent='Show your palm to the camera'}
+ try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v13'; $('say').textContent='Show your palm to the camera'}
  catch(e){started=false; $('go').textContent='Try again'; $('say').textContent='Failed: '+e.message}
 };
 document.querySelectorAll('#pw button').forEach(b=>b.onclick=()=>{actx=actx||new AudioContext();run(b.dataset.c);if(!(hand&&bot.show))$('say').textContent='Show your palm first'});
@@ -387,7 +413,7 @@ function draw(x,y,r,t){
  eyeM.opacity=a; darkM.opacity=.7*a;
  root.position.set(x,cam.top-y,0); root.scale.setScalar(r*(.6+.4*bot.show));
  const dancing=t<bot.dance;
- body.rotation.set(.08,dancing?t/220:Math.sin(t/1400)*(bot.shape==='robot'?.28:.55)+Math.max(-.4,Math.min(.4,bot.vx/r)),dancing?Math.sin(t/120)*.25:0);
+ body.rotation.set(bot.mood==='sad'||bot.mood==='sleep'?.32:bot.mood==='curious'?.18:.08,dancing?t/220:Math.sin(t/1400)*(bot.shape==='robot'?.28:.55)+Math.max(-.4,Math.min(.4,bot.vx/r)),dancing?Math.sin(t/120)*.25:bot.mood==='curious'?.14:bot.mood==='angry'?Math.sin(t/40)*.04:0);
  for(const k in shapes) shapes[k].visible=k===bot.shape;
  const isDragon=bot.shape==='dragon';
  if(isDragon){
@@ -406,7 +432,7 @@ function draw(x,y,r,t){
  }
  mouth.scale.y=speaking?1+3*Math.abs(Math.sin(t/90)):1;
  const lift=speaking||dancing?Math.sin(t/160)*.14:Math.sin(t/700)*.03;
- arms[0].rotation.x=-lift; arms[1].rotation.z=dancing?1.2+Math.sin(t/130)*.6:0;
+ arms[0].rotation.x=-lift; arms[1].rotation.z=t<waveEnd?2.3+Math.sin(t/110)*.4:dancing||bot.mood==='happy'?1.2+Math.sin(t/130)*.6:0;
  for(const e of robotEyes){e.m.rotation.z=bot.mood==='angry'?-e.s*.25:bot.mood==='sad'?-e.s*.55:0; e.m.scale.y=bot.mood==='sleep'||t%3200<130?.15:speaking?1+.3*Math.sin(t/80):1}
  core.scale.setScalar(speaking?1+.35*Math.abs(Math.sin(t/90)):1+.08*Math.sin(t/300));
  for(const [m,o] of tinted){m.color.setHSL(h,1,.68); m.opacity=o*a}
@@ -502,10 +528,49 @@ function screen(t){
  lines.forEach((l,i)=>{if(left>0) hg.fillText(l.slice(0,left),x+9,y+24+i*lh); left-=l.length+1});
  hg.shadowBlur=0;
 }
+function feelings(t){
+ const here=hand&&t-seen<400;
+ if(here){
+  if(!lastHand){waveEnd=t+2500; lastTalk=t; setMood('happy',2500)}
+  else if(t-lastHand>15000){setMood('sad',5000); lastTalk=t; reply('You left me alone. I missed you')}
+  else if(t-lastHand>1000) lastTalk=t;
+  lastHand=t;
+  if(t-lastTalk>40000&&bot.mood!=='sleep'&&!speaking) setMood('sleep');
+ }
+ if(t>moodEnd&&bot.mood!=='sleep') bot.mood='normal';
+}
+// رموز المزاج فوق راسه، وإطار الشي يلي شافه
+function effectsOver(t){
+ const here=hand&&bot.show>0;
+ const r=here?Math.min(innerWidth/5.6,Math.max(30,hand.size*.55*bot.now)):0, x=bot.x, y=bot.y-r*1.5;
+ hg.save(); hg.globalAlpha=bot.show; hg.textAlign='center'; hg.textBaseline='middle'; hg.shadowBlur=8;
+ const icon={happy:['♥','#ff7ad9'],sad:['●','#7ad3ff'],angry:['✖','#ff5a5a'],sleep:['Z','#cfe0ff'],curious:['?','#ffe27a']}[bot.mood];
+ if(here&&icon) for(let i=0;i<3;i++){
+  const k=(t/1800+i/3)%1, sad=bot.mood==='sad';
+  hg.fillStyle=hg.shadowColor=icon[1]; hg.globalAlpha=bot.show*(1-k);
+  hg.font=`bold ${sad?9:12+k*10}px system-ui,sans-serif`;
+  hg.fillText(icon[0], x+(i-1)*r*.55+(sad?0:Math.sin(t/300+i)*6), sad?y+r*.45+k*r*1.3:y+r*.2-k*r*.9);
+ }
+ if(found&&t<found.end){
+  const W=innerWidth,H=innerHeight,s=Math.max(W/video.videoWidth,H/video.videoHeight);
+  const b=found.box, w=b.width*s, h=b.height*s, ox=(W-video.videoWidth*s)/2, oy=(H-video.videoHeight*s)/2;
+  let left=ox+b.originX*s; if(facing==='user') left=W-left-w;
+  const top=oy+b.originY*s, c=Math.min(24,w/3,h/3);
+  hg.globalAlpha=1; hg.strokeStyle=hg.fillStyle=hg.shadowColor='#7df9ff'; hg.lineWidth=3;
+  for(const [cx,cy,dx,dy] of [[left,top,1,1],[left+w,top,-1,1],[left,top+h,1,-1],[left+w,top+h,-1,-1]]){
+   hg.beginPath(); hg.moveTo(cx+dx*c,cy); hg.lineTo(cx,cy); hg.lineTo(cx,cy+dy*c); hg.stroke();
+  }
+  hg.font='bold 15px system-ui,sans-serif';
+  hg.fillText(`${found.name} ${found.sure}%`, Math.max(60,Math.min(W-60,left+w/2)), Math.max(48,top-12));
+ }
+ hg.restore();
+}
 let lastTime=-1;
 function frame(t){
  requestAnimationFrame(frame);
+ feelings(t);
  screen(t);
+ effectsOver(t);
  const d=Math.min(devicePixelRatio,2), W=innerWidth, H=innerHeight;
  if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d)}
  g.setTransform(d,0,0,d,0,0); g.clearRect(0,0,W,H);
