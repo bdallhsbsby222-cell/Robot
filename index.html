@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Little Robot v20</title>
+<title>Little Robot v21</title>
 <style>
 :root{--night:#04101f;--holo:#6ee6ff;--deep:#0f6dff;--text:#eafaff}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--text);font-family:system-ui,sans-serif}
@@ -27,15 +27,15 @@ button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;backg
 <canvas id="c"></canvas>
 <div id="keybox"><p>Paste your Gemini API key</p><input id="keyin" type="password" autocomplete="off" placeholder="API key"><div><button id="keysave">Save</button><button id="keydel">Delete</button><button id="keyx">Close</button></div></div>
 <div id="mic"></div>
-<div id="say">v20 English. Tap Start and allow camera and mic</div>
+<div id="say">v21 English. Tap Start and allow camera and mic</div>
 <div id="pw"><button data-c="fire">Fire</button><button data-c="bolt">Bolt</button><button data-c="ice">Ice</button><button data-c="fly">Fly</button><button data-c="portal">Portal</button><button data-c="giant">Giant</button><button data-c="dragon">Dragon</button><button data-c="army">Army</button><button data-c="explode">Break</button><button data-c="assemble">Join</button></div>
-<div id="bar"><button id="go">Start v20</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
+<div id="bar"><button id="go">Start v21</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=document.createElement('video');
 video.playsInline=true; video.muted=true;
 const COLORS={blue:200,red:355,green:120,purple:275,pink:320,gold:42};
-const bot={x:0,y:0,vx:0,vy:0,shape:'robot',hue:270,rainbow:false,scale:1,now:1,jump:0,dance:0,giant:0,g:0,army:false,apart:0,ap:0,fly:0,born:-1e9,power:null,mood:'normal',show:0};
+const bot={x:0,y:0,vx:0,vy:0,shape:'robot',hue:250,tinted:false,rainbow:false,scale:1,now:1,jump:0,dance:0,giant:0,g:0,army:false,apart:0,ap:0,fly:0,born:-1e9,power:null,mood:'normal',show:0};
 let moodEnd=0, lastTalk=0, lastHand=0, waveEnd=0, detector=null, loadingEyes=null, found=null, vis=null;
 function setMood(m,ms=6000){bot.mood=m; moodEnd=m==='sleep'?Infinity:performance.now()+ms}
 let ear=null, tracker=null, facing='user', hand=null, seen=0, speaking=false, started=false, quiet=0;
@@ -72,13 +72,13 @@ function run(c){
  if(c==='normal'){bot.giant=0;bot.army=false;bot.apart=0}
  sfx('beep');
  if(['ball','rect','tri','robot'].includes(c)) bot.shape=c;
- else if(c in COLORS){bot.hue=COLORS[c];bot.rainbow=false}
+ else if(c in COLORS){bot.hue=COLORS[c];bot.tinted=true;bot.rainbow=false}
  else if(c==='rainbow') bot.rainbow=true;
  else if(c==='big') bot.scale=1.5;
  else if(c==='small') bot.scale=.65;
  else if(c==='jump') bot.jump=performance.now();
  else if(c==='dance'){bot.dance=performance.now()+3000;bot.shape='robot'}
- else if(c==='normal') Object.assign(bot,{shape:'robot',hue:270,rainbow:false,scale:1}), setMood('normal');
+ else if(c==='normal') Object.assign(bot,{shape:'robot',hue:250,tinted:false,rainbow:false,scale:1}), setMood('normal');
  else if(c==='hello') waveEnd=performance.now()+2500, setMood('happy',3000), reply('Hello! Nice to see you');
  else setMood(c);
 }
@@ -139,7 +139,7 @@ async function ai(text){
  const parts=[{text}], img=VISION.test(clean(text))&&snapshot();
  if(img) parts.push({inlineData:{mimeType:'image/jpeg',data:img}});
  const body={
-  systemInstruction:{parts:[{text:`You are a tiny friendly hologram robot standing on the user's hand. You hear them through speech recognition, so guess the meaning when words are slightly wrong. Answer in simple English, at most 2 short sentences, no markdown, no emojis. Now: ${new Date().toString()}. Reply as JSON: {"reply": string, "mood": "normal"|"happy"|"sad"|"angry"|"curious", "action": "none"|${ACTIONS.map(a=>`"${a}"`).join('|')}}. Use an action only when the user asks you to do it.`}]},
+  systemInstruction:{parts:[{text:`You are a tiny friendly glossy white robot standing on the user's hand. You hear them through speech recognition, so guess the meaning when words are slightly wrong. Answer in simple English, at most 2 short sentences, no markdown, no emojis. Now: ${new Date().toString()}. Reply as JSON: {"reply": string, "mood": "normal"|"happy"|"sad"|"angry"|"curious", "action": "none"|${ACTIONS.map(a=>`"${a}"`).join('|')}}. Use an action only when the user asks you to do it.`}]},
   contents:[...history,{role:'user',parts}],
   generationConfig:{responseMimeType:'application/json',thinkingConfig:{thinkingLevel:'low'}}
  };
@@ -275,7 +275,7 @@ async function loadTracker(){
 }
 $('go').onclick=async()=>{
  if(started) return; started=true; $('go').textContent='Loading...'; actx=actx||new AudioContext(); reply('Hello, I am ready');
- try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v20'; $('say').textContent='Show your palm to the camera'}
+ try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v21'; $('say').textContent='Show your palm to the camera'}
  catch(e){started=false; $('go').textContent='Try again'; $('say').textContent='Failed: '+e.message}
 };
 document.querySelectorAll('#pw button').forEach(b=>b.onclick=()=>{actx=actx||new AudioContext();run(b.dataset.c);if(!(hand&&bot.show))$('say').textContent='Show your palm first'});
@@ -292,70 +292,102 @@ $('flip').onclick=async()=>{facing=facing==='user'?'environment':'user'; if(star
 const layer=document.createElement('canvas'); cv.after(layer);
 const ren=new THREE.WebGLRenderer({canvas:layer,alpha:true,antialias:true,powerPreference:'high-performance'});
 const scene=new THREE.Scene(), cam=new THREE.OrthographicCamera(0,1,1,0,-3000,3000);
-const uni={color:{value:new THREE.Color()},time:{value:0},alpha:{value:1}};
-const holo=new THREE.ShaderMaterial({uniforms:uni,transparent:true,depthWrite:false,
- vertexShader:`varying vec3 n; void main(){n=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
- fragmentShader:`uniform vec3 color;uniform float time,alpha;varying vec3 n;
- void main(){float f=pow(1.-abs(normalize(n).z),1.6);
-  float scan=.72+.28*step(.45,fract(gl_FragCoord.y/7.-time*1.5));
-  gl_FragColor=vec4(mix(color,vec3(.85,1.,1.),f*.8),clamp((.2+f*.85)*scan,0.,1.)*alpha);}`});
+const uni={cA:{value:new THREE.Color(0x3fe0ff)},cB:{value:new THREE.Color(0x9a6bff)},alpha:{value:1}};
+ren.setClearColor(0x000000,0);
+// ---- إضاءة استوديو حتى يطلع لامع
+{const env=new THREE.Scene(); env.background=new THREE.Color(0x777a88);
+ const lamp=(w,h,i,x,y,z)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(i,i,i),side:THREE.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);env.add(m)};
+ lamp(5,5,5,-4,5,5); lamp(2,7,2.5,6,1,2); lamp(9,3,1.8,0,7,-1); lamp(2,6,3,-5,0,-4); lamp(10,3,.9,0,-6,2);
+ const pm=new THREE.PMREMGenerator(ren); scene.environment=pm.fromScene(env,.03).texture; pm.dispose()}
+scene.add(new THREE.HemisphereLight(0xffffff,0x9c98bd,.9));
+const key=new THREE.DirectionalLight(0xffffff,1.1); key.position.set(-.6,.9,1); scene.add(key);
+const rim=new THREE.DirectionalLight(0xb9c4ff,1.2); rim.position.set(1,.2,-.5); scene.add(rim);
+const white=new THREE.MeshPhysicalMaterial({color:0xf2efec,roughness:.34,metalness:0,clearcoat:1,clearcoatRoughness:.08,envMapIntensity:.55,side:THREE.DoubleSide});
+const darkM=new THREE.MeshPhysicalMaterial({color:0x030308,roughness:.12,metalness:.1,clearcoat:1,clearcoatRoughness:.03,envMapIntensity:.45});
+// ضو متدرّج من السماوي للبنفسجي
+const neonM=new THREE.ShaderMaterial({uniforms:uni,side:THREE.DoubleSide,transparent:true,
+ vertexShader:`varying vec2 v; void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ fragmentShader:`uniform vec3 cA,cB;uniform float alpha;varying vec2 v;
+ void main(){float k=.5-.5*cos(v.x*6.2832);vec3 c=mix(cA,cB,k);
+  gl_FragColor=vec4(mix(c,vec3(1.),.22),alpha);
+  #include <colorspace_fragment>
+ }`});
 const glowMat=(o,c)=>new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:o,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
-const lineM=glowMat(.5), beamM=glowMat(.09), ringM=glowMat(.8), eyeM=glowMat(1,0xeaffff), darkM=new THREE.MeshBasicMaterial({color:0x011a33,transparent:true,opacity:.75});
+const ringM=neonM, eyeM=neonM;
 function add(parent,geo,mat,x=0,y=0,z=0){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);parent.add(m);return m}
-function solid(parent,geo,x,y,z,edge=25){
- const m=add(parent,geo,holo,x,y,z);
- m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo,edge),lineM)); return m;
-}
-const ball=r=>new THREE.SphereGeometry(r,20,14), cap=(r,l)=>new THREE.CapsuleGeometry(r,l,4,12);
-const root=new THREE.Group(), body=new THREE.Group(), base=new THREE.Group(); scene.add(root); root.add(body,base);
+function solid(parent,geo,x,y,z){return add(parent,geo,white,x,y,z)}
+const ball=r=>new THREE.SphereGeometry(r,40,28), cap=(r,l)=>new THREE.CapsuleGeometry(r,l,8,24);
+const root=new THREE.Group(), body=new THREE.Group(); scene.add(root); root.add(body);
 const shapes={robot:new THREE.Group(),ball:new THREE.Group(),rect:new THREE.Group(),tri:new THREE.Group()};
 body.add(...Object.values(shapes));
 const R=shapes.robot, arms=[];
-const V=(x,y,z=0)=>new THREE.Vector3(x,y,z), poly=(r,d=0)=>new THREE.IcosahedronGeometry(r,d), rock=r=>new THREE.DodecahedronGeometry(r);
+const V=(x,y,z=0)=>new THREE.Vector3(x,y,z);
 const sc=(o,x,y,z)=>{o.scale.set(x,y,z);return o};
-function limb(g3,a,b,r1,r2){const d=b.clone().sub(a), m=solid(g3,new THREE.CylinderGeometry(r2,r1,d.length(),6,2),0,0,0,1);
- m.position.copy(a).addScaledVector(d,.5); m.quaternion.setFromUnitVectors(V(0,1,0),d.normalize()); return m}
-const lathe=(pts,y=0)=>sc(solid(R,new THREE.LatheGeometry(pts.map(q=>new THREE.Vector2(...q)),10),0,y,0,1),1,1,.62);
-// ---- روبوت نيون بسيط
-const skin=(geo,x,y,z=0)=>add(R,geo,holo,x,y,z);
-const neon=(parent,r,x,y,z=0,w=.028)=>add(parent,new THREE.TorusGeometry(r,w,6,48),ringM,x,y,z);
-sc(skin(ball(.62),0,.95),1,.88,.8);                       // الرأس
-sc(neon(R,.64,0,.95),1,.88,1);
-sc(add(R,ball(.45),darkM,0,.93,.34),1.08,.66,.45);        // شاشة الوجه
-sc(neon(R,.45,0,.93,.5,.018),1.08,.66,1);
-const robotEyes=[-1,1].map(s=>{const g2=new THREE.Group(); g2.position.set(s*.18,.95,.58); R.add(g2);
- sc(add(g2,new THREE.CircleGeometry(1,24),eyeM),.075,.11,1); return {s,m:g2}});
+// ناعم: بروفيل بيلف حوالين المحور
+const smooth=pts=>new THREE.LatheGeometry(new THREE.SplineCurve(pts.map(q=>new THREE.Vector2(...q))).getPoints(32).map(p=>(p.x=Math.max(0,p.x),p)),40);
+// ---- الروبوت الأبيض اللامع
+const HX=.84, HY=.72, HZ=.74;
+const head=new THREE.Group(); head.position.y=1.02; head.rotation.z=-.13; R.add(head);
+sc(solid(head,ball(1),0,0,0),HX,HY,HZ);
+const surf=(x,y,k=1)=>V(x,y,HZ*k*Math.sqrt(Math.max(0,1-(x/(HX*k))**2-(y/(HY*k))**2)));
+function visor(cx,cy,a,b,k){const g3=new THREE.RingGeometry(.0005,1,72,16), p=g3.attributes.position, n=g3.attributes.normal;
+ for(let i=0;i<p.count;i++){const u=p.getX(i),w=p.getY(i), q=surf(cx+u*a,cy+w*b,k);
+  p.setXYZ(i,q.x,q.y,q.z); const m=V(q.x/HX**2,q.y/HY**2,q.z/HZ**2).normalize(); n.setXYZ(i,m.x,m.y,m.z)}
+ return g3}
+add(head,visor(.05,-.01,.62,.48,1.012),darkM);
+// إطار رفيع حوالين الشاشة
+const rimPts=Array.from({length:73},(_,i)=>{const a=i/72*Math.PI*2;return surf(.05+Math.cos(a)*.625,-.01+Math.sin(a)*.485,1.012)});
+add(head,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rimPts),144,.012,8,true),new THREE.MeshPhysicalMaterial({color:0x8d8aa0,roughness:.2,metalness:.6}));
+// العيون المقوّسة المبتسمة
+const robotEyes=[-1,1].map(s=>{
+ const ex=.05+s*.26, ey=-.02, c=surf(ex,ey,1.035), g2=new THREE.Group(); g2.position.copy(c); head.add(g2);
+ const pts=Array.from({length:21},(_,i)=>{const a=i/20*Math.PI;return surf(ex+Math.cos(a)*.13,ey-.04+Math.sin(a)*.12,1.035).sub(c)});
+ const geo=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),40,.038,12,false), uv=geo.attributes.uv;
+ for(let i=0;i<uv.count;i++) uv.setX(i,(1-uv.getX(i))*.5);
+ const arc=new THREE.Group(); g2.add(arc); add(arc,geo,eyeM);
+ for(const p of [pts[0],pts[20]]) add(arc,ball(.038),eyeM,p.x,p.y,p.z);
+ const bar=sc(add(g2,cap(.035,.18),eyeM),1,1,.5); bar.rotation.z=Math.PI/2;
+ return {s,m:g2,arc,bar}});
+const mouth=sc(add(head,cap(.022,.1),eyeM,.05,-.24,surf(.05,-.24,1.035).z),1,1,.4); mouth.rotation.z=Math.PI/2;
+// الأذنين
 for(const s of [-1,1]){
- neon(R,.13,s*.64,.95,0,.035).rotation.y=Math.PI/2;       // الأذنين
+ const ear=new THREE.Group(); ear.position.set(s*(HX-.04),-.04,0); ear.rotation.y=s*Math.PI/2; head.add(ear);
+ const d=add(ear,new THREE.CylinderGeometry(.27,.3,.12,48),white); d.rotation.x=Math.PI/2;
+ sc(add(ear,ball(.2),new THREE.MeshPhysicalMaterial({color:0xb9b2e8,roughness:.1,metalness:.5,clearcoat:1}),0,0,.05),1,1,.3);
+ add(ear,new THREE.TorusGeometry(.215,.028,12,64),neonM,0,0,.075);
+ add(ear,new THREE.TorusGeometry(.125,.014,8,48),neonM,0,0,.12);
 }
-add(R,new THREE.CylinderGeometry(.014,.014,.26,6),ringM,0,1.62,0);
-add(R,ball(.07),eyeM,0,1.8,0);                            // الأنتين
-sc(skin(ball(.46),0,-.02),1,1.12,.8);                     // الجسم
-sc(neon(R,.47,0,-.02),1,1.12,1);
-neon(R,.3,0,.42,0,.022).rotation.x=Math.PI/2;
-neon(R,.17,0,.04,.4);
-const core=add(R,new THREE.CircleGeometry(.085,24),eyeM,0,.04,.41);
-function arm(s){const a=new THREE.Group(); a.position.set(s*.58,.22,0); R.add(a); arms.push(a);
- add(a,ball(.14),holo,s*.18,-.42,.1); neon(a,.15,s*.18,-.42,.1,.022); return a}
-arm(-1); arm(1);
-for(const [r,y] of [[.24,-.66],[.15,-.82]]) neon(R,r,0,y,0,.022).rotation.x=Math.PI/2; // حلقات الطيران
-solid(shapes.ball,new THREE.IcosahedronGeometry(1,2),0,0,0,1);
-solid(shapes.rect,new THREE.BoxGeometry(1.6,1.35,1.2),0,0,0);
-solid(shapes.tri,new THREE.ConeGeometry(1.15,1.9,4),0,.1,0).rotation.y=Math.PI/4;
-// الوجه
+// الرقبة المضوّية
+add(R,new THREE.CylinderGeometry(.29,.34,.12,48),white,0,.33,0);
+add(R,new THREE.TorusGeometry(.33,.03,12,64),neonM,0,.355,0).rotation.x=Math.PI/2;
+// الجسم
+sc(add(R,smooth([[0,-.54],[.3,-.51],[.49,-.36],[.54,-.12],[.49,.13],[.38,.29],[.22,.37],[0,.39]]),white),1,1,.86);
+// الإيدين
+const armGeo=smooth([[0,-.7],[.13,-.66],[.19,-.52],[.18,-.32],[.14,-.1],[.11,.02],[0,.07]]);
+function arm(s,rz){const a=new THREE.Group(); a.position.set(s*.39,.15,.02); a.rotation.z=rz; R.add(a); arms.push(a);
+ add(a,armGeo,white); return a}
+arm(-1,-.62); arm(1,2.08);
+{const n=V(0,-.55,.83).normalize(), q=new THREE.Quaternion().setFromUnitVectors(V(0,0,1),n), p=V(0,-.54,.02).addScaledVector(n,.175);
+ for(const [r,w] of [[.105,.022],[.055,.012]]) add(arms[1],new THREE.TorusGeometry(r,w,10,48),neonM,p.x,p.y,p.z).quaternion.copy(q)}
+// الرجلين
+const legGeo=smooth([[0,-.95],[.18,-.945],[.232,-.88],[.235,-.7],[.23,-.5],[.2,-.36],[0,-.3]]);
+for(const s of [-1,1]){
+ add(R,legGeo,white,s*.29,0,.02);
+ const slot=add(R,cap(.033,.17),neonM,s*.29,-.805,.252); slot.rotation.z=Math.PI/2; sc(slot,1,1,.5);
+}
+solid(shapes.ball,ball(1),0,0,0);
+{const b=new THREE.BoxGeometry(1.6,1.35,1.2,12,12,12), p=b.attributes.position, n=b.attributes.normal, v=new THREE.Vector3(), c=new THREE.Vector3(), r=.24;
+ for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);
+  c.set(THREE.MathUtils.clamp(v.x,-.8+r,.8-r),THREE.MathUtils.clamp(v.y,-.675+r,.675-r),THREE.MathUtils.clamp(v.z,-.6+r,.6-r));
+  v.sub(c).normalize(); n.setXYZ(i,v.x,v.y,v.z); v.multiplyScalar(r).add(c); p.setXYZ(i,v.x,v.y,v.z)}
+ solid(shapes.rect,b,0,0,0)}
+solid(shapes.tri,smooth([[0,-.85],[.8,-.84],[1.05,-.7],[.9,-.4],[.2,1],[0,1.08]]),0,0,0);
+// وجه باقي الأشكال
 const face=new THREE.Group(); body.add(face);
 add(face,ball(.5),darkM).scale.set(1.15,.62,.25);
-const eyes=[-1,1].map(s=>({s,arc:add(face,new THREE.TorusGeometry(.12,.035,8,16,Math.PI),eyeM,s*.23,0,.16),
- bar:add(face,new THREE.BoxGeometry(.24,.06,.04),eyeM,s*.23,.02,.16)}));
-const mouth=add(face,new THREE.BoxGeometry(.2,.05,.03),eyeM,0,-.18,.16);
-// قاعدة الإسقاط
-add(base,new THREE.CylinderGeometry(1.15,.2,1,32,1,true),beamM,0,-1.75,0);
-const rings=[1.15,.85,.5].map((r,i)=>add(base,new THREE.TorusGeometry(r,.022,6,48,i?Math.PI*1.6:Math.PI*2),ringM,0,-1.3-i*.02,0));
-const orbit=add(root,new THREE.TorusGeometry(1.55,.012,6,64),glowMat(.45));
-const dust=new Float32Array(60*3);
-const dustGeo=new THREE.BufferGeometry(); dustGeo.setAttribute('position',new THREE.BufferAttribute(dust,3));
-const dustM=new THREE.PointsMaterial({size:4,sizeAttenuation:false,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
-root.add(new THREE.Points(dustGeo,dustM));
+const eyes=[-1,1].map(s=>({s,arc:add(face,new THREE.TorusGeometry(.12,.035,12,32,Math.PI),eyeM,s*.23,0,.16),
+ bar:add(face,cap(.028,.18),eyeM,s*.23,.02,.16)}));
+eyes.forEach(e=>e.bar.geometry.rotateZ(Math.PI/2));
 const FX=180, fxPos=new Float32Array(FX*3), fxGeo=new THREE.BufferGeometry();
 fxGeo.setAttribute('position',new THREE.BufferAttribute(fxPos,3));
 const fxM=new THREE.PointsMaterial({size:7,sizeAttenuation:false,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
@@ -395,16 +427,16 @@ function effects(t,a){
 // ---- التنين
 const D=shapes.dragon=new THREE.Group(); body.add(D);
 const oval=(o,sx,sy,sz)=>{o.scale.set(sx,sy,sz);return o};
-oval(solid(D,ball(.55),0,-.3,0,12),1.25,.85,.8);
+oval(solid(D,ball(.55),0,-.3,0),1.25,.85,.8);
 oval(solid(D,cap(.19,.5),.55,.2,0),1,1,1).rotation.z=-.6;
-oval(solid(D,ball(.34),.85,.68,0,12),1.2,.9,.9);
+oval(solid(D,ball(.34),.85,.68,0),1.2,.9,.9);
 solid(D,new THREE.BoxGeometry(.46,.2,.32),1.3,.6,0);
 for(const s of [-1,1]){
  const horn=solid(D,new THREE.ConeGeometry(.08,.42,6),.68,1.05,s*.17); horn.rotation.z=.6;
  add(D,ball(.07),eyeM,1.02,.78,s*.27);
  solid(D,cap(.11,.22),.3,-.88,s*.28); solid(D,cap(.11,.22),-.4,-.88,s*.28);
 }
-for(let i=0;i<5;i++) solid(D,ball(.24-i*.038),-.75-i*.27,-.4+i*i*.05,0,12);
+for(let i=0;i<5;i++) solid(D,ball(.24-i*.038),-.75-i*.27,-.4+i*i*.05,0);
 const wingShape=new THREE.Shape(); wingShape.moveTo(0,0);
 for(const [x,y] of [[-.5,1.25],[-1.75,1.05],[-1.3,.75],[-1.5,.35],[-.95,.4],[-.85,.05]]) wingShape.lineTo(x,y);
 const wings=[-1,1].map(s=>{const w=new THREE.Group(); w.position.set(0,-.05,s*.35); D.add(w); solid(w,new THREE.ShapeGeometry(wingShape),0,0,0); return {w,s}});
@@ -442,38 +474,25 @@ function march(t){
 function tex(w,h,paint){const c=document.createElement('canvas');c.width=w;c.height=h;paint(c.getContext('2d'));return new THREE.CanvasTexture(c)}
 const glowTex=tex(64,64,c=>{const f=c.createRadialGradient(32,32,0,32,32,32);f.addColorStop(0,'#fff');f.addColorStop(.25,'rgba(255,255,255,.55)');f.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=f;c.fillRect(0,0,64,64)});
 const tinted=[];
-function glow(parent,x,y,z,w,h,o){const m=new THREE.SpriteMaterial({map:glowTex,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,depthTest:false});
+function glow(parent,x,y,z,w,h,o){const m=new THREE.SpriteMaterial({map:glowTex,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
  const sp=new THREE.Sprite(m); sp.position.set(x,y,z); sp.scale.set(w,h,1); parent.add(sp); tinted.push([m,o]); return sp}
-glow(R,0,.04,.5,.75,.75,.9); glow(R,-.18,.95,.65,.38,.42,.8); glow(R,.18,.95,.65,.38,.42,.8); glow(R,0,1.8,0,.45,.45,.9); glow(R,0,.45,-.6,2.6,3,.28);
-glow(base,0,-1.36,.4,2.3,.55,1); glow(base,0,-1.05,0,1.6,1.3,.45);
-// المنصة
-add(base,new THREE.CylinderGeometry(1.2,1.28,.16,40),new THREE.MeshBasicMaterial({color:0x0b0418,transparent:true,opacity:.85}),0,-1.48,0);
-for(const r of [1.16,.92,.62]) add(base,new THREE.TorusGeometry(r,.018,6,64),ringM,0,-1.39,0).rotation.x=Math.PI/2;
-for(let i=0;i<14;i++){const a=i*Math.PI/7, m=add(base,new THREE.BoxGeometry(.24,.05,.03),eyeM,Math.sin(a)*1.26,-1.48,Math.cos(a)*1.26); m.rotation.y=a}
-const bands=[[1.3,-.55],[1.45,-.72],[1.15,1.5]].map(([r,y],i)=>add(root,new THREE.TorusGeometry(r,.012,6,80,Math.PI*1.7),ringM,0,y,0));
-// الشاشات
-const hud=new THREE.Group(); root.add(hud);
-function panel(x,y,w,art){
- const map=tex(256,180,c=>{c.strokeStyle=c.fillStyle='#fff';c.lineWidth=3;c.fillStyle='rgba(255,255,255,.08)';
-  c.beginPath();c.moveTo(14,4);c.lineTo(252,4);c.lineTo(252,162);c.lineTo(238,176);c.lineTo(4,176);c.lineTo(4,14);c.closePath();c.fill();c.stroke();
-  c.fillStyle='#fff';c.lineWidth=2;art(c)});
- const m=new THREE.MeshBasicMaterial({map,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
- const q=add(hud,new THREE.PlaneGeometry(w,w*.7),m,x,y,0); tinted.push([m,.95]); return q}
-const ring=(c,x,y,a,b=a)=>{c.beginPath();c.ellipse(x,y,a,b,0,0,7);c.stroke()};
-const line=(c,p)=>{c.beginPath();p.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.stroke()};
-const panels=[
- panel(-1.8,1.05,1.15,c=>{ring(c,128,90,70);for(const a of [20,45]){ring(c,128,90,a,70);ring(c,128,90,70,a)}ring(c,128,90,96,22);
-  c.beginPath();c.ellipse(108,62,24,17,.5,0,7);c.ellipse(140,116,15,30,-.3,0,7);c.fill()})];
+glow(R,0,.35,.36,.95,.22,.55); for(const s of [-1,1]) glow(R,s*.29,-.805,.3,.5,.18,.6);
+// ظل ناعم تحت رجليه
+const shade=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0x1a1630,transparent:true,opacity:.5,depthWrite:false}));
+shade.position.set(0,-1.03,-.3); shade.scale.set(1.9,.34,1); root.add(shade);
+glow(root,0,-1.06,-.2,1.7,.28,.3);
 let glowHue=-1;
 function draw(x,y,r,t){
  const h=(bot.rainbow?t/12%360:bot.hue)/360, flick=Math.random()<.015?.55:1, a=bot.show*flick;
  const power=effects(t,a);
- uni.color.value.setHSL(power?{fire:.06,bolt:.14,ice:.52}[power]:h,1,power==='ice'?.75:.52); uni.time.value=t/1000; uni.alpha.value=a;
- for(const [m,o] of [[lineM,.8],[beamM,.1],[ringM,.85],[orbit.material,.45],[dustM,.9]]){m.color.setHSL(h,1,.65);m.opacity=o*a}
- eyeM.opacity=a; darkM.opacity=.7*a;
+ const hue=power?{fire:.06,bolt:.14,ice:.52}[power]:h, tint=bot.tinted||bot.rainbow||!!power;
+ if(tint){uni.cA.value.setHSL(hue,1,.6,THREE.SRGBColorSpace); uni.cB.value.setHSL((hue+.07)%1,1,.68,THREE.SRGBColorSpace); white.color.setHSL(hue,.7,.78,THREE.SRGBColorSpace)}
+ else{uni.cA.value.set(0x3fe0ff); uni.cB.value.set(0x9a6bff); white.color.set(0xf2efec)}
+ uni.alpha.value=a; layer.style.opacity=bot.show;
+ for(const [m,o] of tinted){m.color.copy(uni.cB.value); m.opacity=o*a}
  root.position.set(x,cam.top-y,0); root.scale.setScalar(r*(.6+.4*bot.show));
  const dancing=t<bot.dance;
- body.rotation.set(bot.mood==='sad'||bot.mood==='sleep'?.32:bot.mood==='curious'?.18:.08,dancing?t/220:Math.sin(t/1400)*(bot.shape==='robot'?.28:.55)+Math.max(-.4,Math.min(.4,bot.vx/r)),dancing?Math.sin(t/120)*.25:bot.mood==='curious'?.14:bot.mood==='angry'?Math.sin(t/40)*.04:0);
+ body.rotation.set(bot.mood==='sad'||bot.mood==='sleep'?.28:bot.mood==='curious'?.14:.05,dancing?t/220:(bot.shape==='robot'?.3+Math.sin(t/1600)*.2:Math.sin(t/1400)*.55)+Math.max(-.4,Math.min(.4,bot.vx/r)),dancing?Math.sin(t/120)*.25:bot.mood==='curious'?.14:bot.mood==='angry'?Math.sin(t/40)*.04:0);
  for(const k in shapes) shapes[k].visible=k===bot.shape;
  const isDragon=bot.shape==='dragon';
  if(isDragon){
@@ -483,7 +502,7 @@ function draw(x,y,r,t){
   for(let i=0;i<120;i++){const k=(t/600+i*.618)%1, an=i*2.4; bp.set([1.55+k*1.9,.58+Math.sin(an)*k*.45,Math.cos(an)*k*.45],i*3)}
   breath.geometry.attributes.position.needsUpdate=true;
  }
- face.visible=!isDragon&&bot.shape!=='robot'; const robot=bot.shape==='robot'; face.position.set(0,robot?.48:bot.shape==='tri'?-.3:0,robot?.67:bot.shape==='rect'?.62:bot.shape==='ball'?.95:.8);
+ face.visible=!isDragon&&bot.shape!=='robot'; const robot=bot.shape==='robot'; face.position.set(0,bot.shape==='tri'?-.3:0,bot.shape==='rect'?.62:bot.shape==='ball'?.97:.82);
  const blink=t%3200<130;
  for(const e of eyes){
   const flat=blink||bot.mood==='sleep'||bot.mood==='angry';
@@ -492,20 +511,16 @@ function draw(x,y,r,t){
  }
  mouth.scale.y=speaking?1+3*Math.abs(Math.sin(t/90)):1;
  const lift=speaking||dancing?Math.sin(t/160)*.14:Math.sin(t/700)*.03;
- arms[0].rotation.x=-lift; arms[1].rotation.z=t<waveEnd?2.3+Math.sin(t/110)*.4:dancing||bot.mood==='happy'?1.2+Math.sin(t/130)*.6:0;
- for(const e of robotEyes){e.m.rotation.z=bot.mood==='angry'?-e.s*.25:bot.mood==='sad'?-e.s*.55:0; e.m.scale.y=bot.mood==='sleep'||t%3200<130?.15:speaking?1+.3*Math.sin(t/80):1}
- core.scale.setScalar(speaking?1+.35*Math.abs(Math.sin(t/90)):1+.08*Math.sin(t/300));
- for(const [m,o] of tinted){m.color.setHSL(h,1,.68); m.opacity=o*a}
- bands.forEach((m,i)=>m.visible=i===0); bands.forEach((m,i)=>m.rotation.set(Math.PI/2+.12*(i-1),Math.sin(t/900+i)*.12,t/(700+i*300)*(i%2?-1:1)));
- panels.forEach((q,i)=>{q.position.z=Math.sin(t/800+i*2)*.15; q.rotation.y=(i?-.3:.3)+Math.sin(t/1200+i)*.08});
- hud.visible=false&&!bot.army&&t>=bot.apart&&t>=bot.giant;
-  rings.forEach((m,i)=>{m.rotation.set(Math.PI/2-.0+.28,0,t/(500+i*250)*(i%2?-1:1))});
- orbit.rotation.set(1.25+Math.sin(t/900)*.2,Math.sin(t/1100)*.35,t/800);
- for(let i=0;i<60;i++){
-  const k=(t/2600+i/60)%1, an=i*2.4+t/1500, d=.35+(i%7)*.14;
-  dust.set([Math.cos(an)*d,-1.4+k*3,Math.sin(an)*d],i*3);
+ arms[0].rotation.z=-.62-(dancing||bot.mood==='happy'?.5+Math.sin(t/130)*.4:lift*.5);
+ arms[1].rotation.z=t<waveEnd?2.15+Math.sin(t/110)*.38:dancing?2.1+Math.sin(t/130)*.6:bot.mood==='sad'||bot.mood==='sleep'?.6:2.08+lift;
+ head.rotation.z=-.13+(bot.mood==='curious'?.14:0)+Math.sin(t/1100)*.03;
+ for(const e of robotEyes){
+  const flat=bot.mood==='sleep'||bot.mood==='angry';
+  e.bar.visible=flat; e.arc.visible=!flat;
+  e.m.rotation.z=bot.mood==='angry'?-e.s*.4:bot.mood==='sad'?-e.s*.55:0;
+  e.arc.scale.y=t%3200<130?.15:speaking?1+.2*Math.sin(t/80):1;
  }
- dustGeo.attributes.position.needsUpdate=true;
+ mouth.visible=speaking; mouth.scale.x=1+2*Math.abs(Math.sin(t/90));
  march(t);
  const want=t<bot.apart?1:0;
  if(want&&bot.ap<.02) sample();
