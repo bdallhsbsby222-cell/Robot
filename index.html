@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Little Robot v17</title>
+<title>Little Robot v18</title>
 <style>
 :root{--night:#04101f;--holo:#6ee6ff;--deep:#0f6dff;--text:#eafaff}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--text);font-family:system-ui,sans-serif}
@@ -27,9 +27,9 @@ button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;backg
 <canvas id="c"></canvas>
 <div id="keybox"><p>Paste your Gemini API key</p><input id="keyin" type="password" autocomplete="off" placeholder="API key"><div><button id="keysave">Save</button><button id="keydel">Delete</button><button id="keyx">Close</button></div></div>
 <div id="mic"></div>
-<div id="say">v17 English. Tap Start and allow camera and mic</div>
+<div id="say">v18 English. Tap Start and allow camera and mic</div>
 <div id="pw"><button data-c="fire">Fire</button><button data-c="bolt">Bolt</button><button data-c="ice">Ice</button><button data-c="fly">Fly</button><button data-c="portal">Portal</button><button data-c="giant">Giant</button><button data-c="dragon">Dragon</button><button data-c="army">Army</button><button data-c="explode">Break</button><button data-c="assemble">Join</button></div>
-<div id="bar"><button id="go">Start v17</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
+<div id="bar"><button id="go">Start v18</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=document.createElement('video');
@@ -275,7 +275,7 @@ async function loadTracker(){
 }
 $('go').onclick=async()=>{
  if(started) return; started=true; $('go').textContent='Loading...'; actx=actx||new AudioContext(); reply('Hello, I am ready');
- try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v17'; $('say').textContent='Show your palm to the camera'}
+ try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v18'; $('say').textContent='Show your palm to the camera'}
  catch(e){started=false; $('go').textContent='Try again'; $('say').textContent='Failed: '+e.message}
 };
 document.querySelectorAll('#pw button').forEach(b=>b.onclick=()=>{actx=actx||new AudioContext();run(b.dataset.c);if(!(hand&&bot.show))$('say').textContent='Show your palm first'});
@@ -353,6 +353,48 @@ limb(B,V(.18,-.55),V(.24,-1.15,.1),.09,.15); sc(solid(B,rock(.13),.25,-1.27,.11,
 solid(shapes.ball,new THREE.IcosahedronGeometry(1,2),0,0,0,1);
 solid(shapes.rect,new THREE.BoxGeometry(1.6,1.35,1.2),0,0,0);
 solid(shapes.tri,new THREE.ConeGeometry(1.15,1.9,4),0,.1,0).rotation.y=Math.PI/4;
+// ---- الحارس السماوي: أجنحة، هالة، سيوف بلورية
+const goldM=glowMat(.9,0xffc44d), featherM=glowMat(.3), edgeM=glowMat(.9), starM=glowMat(.95,0xfff1c2);
+function blade(len,w){const q=new THREE.Shape(); q.moveTo(0,0); q.quadraticCurveTo(len*.35,w,len,0); q.quadraticCurveTo(len*.45,-w*.45,0,0); return new THREE.ShapeGeometry(q,10)}
+const angel=[-1,1].map(s=>{
+ const side=new THREE.Group(); side.position.set(s*.3,.45,-.4); side.scale.x=s; R.add(side);
+ const feathers=Array.from({length:9},(_,i)=>{
+  const f=new THREE.Group(), geo=blade(2.1-i*.13,.19-i*.008); side.add(f);
+  add(f,geo,featherM,0,0,-i*.01); f.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo),edgeM));
+  add(f,blade((2.1-i*.13)*.55,.045),starM,0,0,.01);
+  return f});
+ return {side,feathers,s}});
+// هالة ذهبية بأشعة
+const halo=new THREE.Group(); halo.position.set(0,1.78,-.1); R.add(halo);
+add(halo,new THREE.TorusGeometry(.5,.028,8,64),goldM); add(halo,new THREE.TorusGeometry(.38,.01,6,64),starM);
+for(let i=0;i<12;i++){const an=i*Math.PI/6, len=i%3?.16:.32, m=add(halo,new THREE.ConeGeometry(.035,len,4),goldM,Math.cos(an)*(.53+len/2),Math.sin(an)*(.53+len/2),0); m.rotation.z=an-Math.PI/2}
+// زينة الدرع
+for(const s of [-1,1]){
+ add(R,new THREE.TorusGeometry(.3,.022,6,32,Math.PI*1.2),goldM,s*.7,.47,.1).rotation.z=s>0?-.5:-.1;
+ add(R,new THREE.ConeGeometry(.08,.46,4),goldM,s*.9,.74,0).rotation.z=-s*.6;
+}
+const star=new THREE.Group(); star.position.set(0,.28,.49); R.add(star);
+for(const [x,y] of [[.06,.34],[.34,.06]]) sc(add(star,new THREE.OctahedronGeometry(1),starM),x/2,y/2,.02);
+add(R,new THREE.TorusGeometry(.25,.016,6,48),goldM,0,.28,.45);
+add(R,new THREE.TorusGeometry(.34,.02,6,48),goldM,0,-.43,0).rotation.x=Math.PI/2;
+// سيوف بلورية بتدور حواليه
+const swords=Array.from({length:5},()=>{const w=new THREE.Group(); R.add(w);
+ sc(solid(w,new THREE.OctahedronGeometry(1),0,0,0,1),.07,.34,.07); add(w,new THREE.BoxGeometry(.2,.028,.028),goldM,0,-.16,0); return w});
+function guardian(t,a,h,power){
+ const k=Math.max(0,Math.min(1,(t-bot.born)/1600)), open=1-Math.pow(1-k,3); // الأجنحة بتنفتح عند الظهور
+ const low=bot.mood==='sad'||bot.mood==='sleep', big=speaking||bot.mood==='happy'||power;
+ featherM.color.setHSL(h,1,.6); featherM.opacity=.28*a;
+ edgeM.color.setHSL((h+.06)%1,1,.78); edgeM.opacity=.85*a;
+ goldM.opacity=.92*a; starM.opacity=(.75+.2*Math.sin(t/220))*a;
+ for(const {side,feathers} of angel){
+  const flap=Math.sin(t/(big?260:620))*(big?.16:.07);
+  feathers.forEach((f,i)=>{f.rotation.z=((low?.15:1.15)-i*(low?.16:.22))*open-1.4*(1-open)+flap*(1-i*.08)});
+  side.rotation.y=(-.25+flap*.6)*side.scale.x;
+ }
+ halo.rotation.z=t/2400; halo.position.y=1.78+Math.sin(t/500)*.04;
+ star.rotation.z=t/900; star.scale.setScalar(speaking?1.2+.25*Math.abs(Math.sin(t/90)):1);
+ swords.forEach((w,i)=>{const an=t/(power?300:1300)+i*Math.PI*2/5; w.position.set(Math.cos(an)*1.35,-.5+Math.sin(t/450+i*1.7)*.14,Math.sin(an)*.75); w.rotation.z=Math.cos(an)*.22});
+}
 // الوجه
 const face=new THREE.Group(); body.add(face);
 add(face,ball(.5),darkM).scale.set(1.15,.62,.25);
@@ -509,7 +551,7 @@ function draw(x,y,r,t){
  for(const [m,o] of tinted){m.color.setHSL(h,1,.68); m.opacity=o*a}
  bands.forEach((m,i)=>m.rotation.set(Math.PI/2+.12*(i-1),Math.sin(t/900+i)*.12,t/(700+i*300)*(i%2?-1:1)));
  panels.forEach((q,i)=>{q.position.z=Math.sin(t/800+i*2)*.15; q.rotation.y=(i?-.3:.3)+Math.sin(t/1200+i)*.08});
- hud.visible=bot.shape==='robot'&&!bot.army&&t>=bot.apart&&t>=bot.giant;
+ hud.visible=false&&!bot.army&&t>=bot.apart&&t>=bot.giant;
  const hq=Math.round(h*36)*10; if(hq!==glowHue){glowHue=hq; layer.style.filter=`drop-shadow(0 0 3px hsl(${hq},100%,75%)) drop-shadow(0 0 10px hsl(${hq},100%,55%))`}
  rings.forEach((m,i)=>{m.rotation.set(Math.PI/2-.0+.28,0,t/(500+i*250)*(i%2?-1:1))});
  orbit.rotation.set(1.25+Math.sin(t/900)*.2,Math.sin(t/1100)*.35,t/800);
@@ -518,6 +560,7 @@ function draw(x,y,r,t){
   dust.set([Math.cos(an)*d,-1.4+k*3,Math.sin(an)*d],i*3);
  }
  dustGeo.attributes.position.needsUpdate=true;
+ guardian(t,a,h,power);
  march(t);
  const want=t<bot.apart?1:0;
  if(want&&bot.ap<.02) sample();
