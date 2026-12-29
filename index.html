@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Little Robot v16</title>
+<title>Little Robot v17</title>
 <style>
 :root{--night:#04101f;--holo:#6ee6ff;--deep:#0f6dff;--text:#eafaff}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--text);font-family:system-ui,sans-serif}
@@ -27,9 +27,9 @@ button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;backg
 <canvas id="c"></canvas>
 <div id="keybox"><p>Paste your Gemini API key</p><input id="keyin" type="password" autocomplete="off" placeholder="API key"><div><button id="keysave">Save</button><button id="keydel">Delete</button><button id="keyx">Close</button></div></div>
 <div id="mic"></div>
-<div id="say">v16 English. Tap Start and allow camera and mic</div>
+<div id="say">v17 English. Tap Start and allow camera and mic</div>
 <div id="pw"><button data-c="fire">Fire</button><button data-c="bolt">Bolt</button><button data-c="ice">Ice</button><button data-c="fly">Fly</button><button data-c="portal">Portal</button><button data-c="giant">Giant</button><button data-c="dragon">Dragon</button><button data-c="army">Army</button><button data-c="explode">Break</button><button data-c="assemble">Join</button></div>
-<div id="bar"><button id="go">Start v16</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
+<div id="bar"><button id="go">Start v17</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=document.createElement('video');
@@ -239,8 +239,10 @@ function listen(){
 }
 async function camera(){
  video.srcObject?.getTracks().forEach(t=>t.stop());
- video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720}}});
+ video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}}});
  await video.play();
+ const cam1=video.srcObject.getVideoTracks()[0];
+ if(cam1.getCapabilities?.().focusMode?.includes('continuous')) cam1.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
 }
 const SEE=/what is (this|that|in my hand)|what (do|can) you see|can you see|look at (this|that|me)/;
 async function loadEyes(){
@@ -273,7 +275,7 @@ async function loadTracker(){
 }
 $('go').onclick=async()=>{
  if(started) return; started=true; $('go').textContent='Loading...'; actx=actx||new AudioContext(); reply('Hello, I am ready');
- try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v16'; $('say').textContent='Show your palm to the camera'}
+ try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v17'; $('say').textContent='Show your palm to the camera'}
  catch(e){started=false; $('go').textContent='Try again'; $('say').textContent='Failed: '+e.message}
 };
 document.querySelectorAll('#pw button').forEach(b=>b.onclick=()=>{actx=actx||new AudioContext();run(b.dataset.c);if(!(hand&&bot.show))$('say').textContent='Show your palm first'});
@@ -508,7 +510,7 @@ function draw(x,y,r,t){
  bands.forEach((m,i)=>m.rotation.set(Math.PI/2+.12*(i-1),Math.sin(t/900+i)*.12,t/(700+i*300)*(i%2?-1:1)));
  panels.forEach((q,i)=>{q.position.z=Math.sin(t/800+i*2)*.15; q.rotation.y=(i?-.3:.3)+Math.sin(t/1200+i)*.08});
  hud.visible=bot.shape==='robot'&&!bot.army&&t>=bot.apart&&t>=bot.giant;
- const hq=Math.round(h*36)*10; if(hq!==glowHue){glowHue=hq; layer.style.filter=`drop-shadow(0 0 7px hsl(${hq},100%,60%))`}
+ const hq=Math.round(h*36)*10; if(hq!==glowHue){glowHue=hq; layer.style.filter=`drop-shadow(0 0 3px hsl(${hq},100%,75%)) drop-shadow(0 0 10px hsl(${hq},100%,55%))`}
  rings.forEach((m,i)=>{m.rotation.set(Math.PI/2-.0+.28,0,t/(500+i*250)*(i%2?-1:1))});
  orbit.rotation.set(1.25+Math.sin(t/900)*.2,Math.sin(t/1100)*.35,t/800);
  for(let i=0;i<60;i++){
@@ -643,13 +645,13 @@ function frame(t){
  const d=Math.min(devicePixelRatio,2), W=innerWidth, H=innerHeight;
  if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d)}
  g.setTransform(d,0,0,d,0,0); g.clearRect(0,0,W,H);
- if(cam.right!==W||cam.top!==H){ren.setPixelRatio(d);ren.setSize(W,H,false);cam.right=W;cam.top=H;cam.updateProjectionMatrix()}
+ if(cam.right!==W||cam.top!==H){ren.setPixelRatio(Math.min(3,d*1.5));ren.setSize(W,H,false);cam.right=W;cam.top=H;cam.updateProjectionMatrix()}
  ren.clear();
  if(!video.videoWidth) return;
  const s=Math.max(W/video.videoWidth,H/video.videoHeight), vw=video.videoWidth*s, vh=video.videoHeight*s,
   ox=(W-vw)/2, oy=(H-vh)/2, mirror=facing==='user';
- g.save(); if(mirror){g.translate(W,0);g.scale(-1,1)} g.drawImage(video,ox,oy,vw,vh); g.restore();
- g.fillStyle='rgba(6,0,18,.38)'; g.fillRect(0,0,W,H);
+ g.imageSmoothingQuality='high'; g.save(); if(mirror){g.translate(W,0);g.scale(-1,1)} g.drawImage(video,ox,oy,vw,vh); g.restore();
+ g.fillStyle='rgba(6,0,18,.12)'; g.fillRect(0,0,W,H);
  if(tracker&&video.currentTime!==lastTime){
   lastTime=video.currentTime;
   const p=tracker.detectForVideo(video,t).landmarks[0];
