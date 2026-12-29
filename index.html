@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Little Robot v14</title>
+<title>Little Robot v15</title>
 <style>
 :root{--night:#04101f;--holo:#6ee6ff;--deep:#0f6dff;--text:#eafaff}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--text);font-family:system-ui,sans-serif}
@@ -13,6 +13,8 @@ canvas{position:fixed;inset:0;width:100%;height:100%}
 #mic{position:fixed;inset:calc(10px + env(safe-area-inset-top)) 12px auto;text-align:center;text-shadow:0 1px 4px #000}
 button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;background:#04101fcc;color:var(--text);font:inherit;font-size:17px}
 #go{background:var(--deep)}
+#bar button{padding:14px 4px;font-size:15px;white-space:nowrap}
+#mic{overflow-wrap:anywhere}
 #keybox{display:none;position:fixed;inset:25% 16px auto;z-index:10;padding:16px;border:2px solid var(--holo);border-radius:20px;background:#04101ff2;text-align:center}
 #keybox input{box-sizing:border-box;width:100%;padding:12px;margin-bottom:12px;font-size:16px}
 #keybox div{display:flex;gap:8px}
@@ -25,9 +27,9 @@ button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;backg
 <canvas id="c"></canvas>
 <div id="keybox"><p>Paste your Gemini API key</p><input id="keyin" type="password" autocomplete="off" placeholder="API key"><div><button id="keysave">Save</button><button id="keydel">Delete</button><button id="keyx">Close</button></div></div>
 <div id="mic"></div>
-<div id="say">v14 English. Tap Start and allow camera and mic</div>
+<div id="say">v15 English. Tap Start and allow camera and mic</div>
 <div id="pw"><button data-c="fire">Fire</button><button data-c="bolt">Bolt</button><button data-c="ice">Ice</button><button data-c="fly">Fly</button><button data-c="portal">Portal</button><button data-c="giant">Giant</button><button data-c="dragon">Dragon</button><button data-c="army">Army</button><button data-c="explode">Break</button><button data-c="assemble">Join</button></div>
-<div id="bar"><button id="go">Start v14</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
+<div id="bar"><button id="go">Start v15</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=document.createElement('video');
@@ -36,7 +38,7 @@ const COLORS={blue:200,red:355,green:120,purple:275,pink:320,gold:42};
 const bot={x:0,y:0,vx:0,vy:0,shape:'robot',hue:270,rainbow:false,scale:1,now:1,jump:0,dance:0,giant:0,g:0,army:false,apart:0,ap:0,fly:0,born:-1e9,power:null,mood:'normal',show:0};
 let moodEnd=0, lastTalk=0, lastHand=0, waveEnd=0, detector=null, loadingEyes=null, found=null, vis=null;
 function setMood(m,ms=6000){bot.mood=m; moodEnd=m==='sleep'?Infinity:performance.now()+ms}
-let tracker=null, facing='user', hand=null, seen=0, speaking=false, started=false, quiet=0;
+let ear=null, tracker=null, facing='user', hand=null, seen=0, speaking=false, started=false, quiet=0;
 
 // الأوامر بالإنكليزي
 const WORDS={ball:'ball circle',rect:'rectangle square box',tri:'triangle pyramid',robot:'robot',
@@ -111,7 +113,7 @@ function reply(t){
  if(!window.speechSynthesis) return;
  speechSynthesis.cancel(); clearTimeout(quiet);
  const u=new SpeechSynthesisUtterance(t); u.lang='en-US'; u.pitch=1.5;
- speaking=true; const done=()=>{speaking=false;clearTimeout(quiet)};
+ speaking=true; ear?.abort(); const done=()=>{speaking=false;clearTimeout(quiet)};
  u.onend=u.onerror=done; quiet=setTimeout(done,2500+t.length*110); speechSynthesis.speak(u);
 }
 const ASK=/^(what|who|how|where|when|why|tell|say|can|could|do|does|is|are|explain|my name|thank|i love|good|calculate)\b/;
@@ -148,7 +150,9 @@ async function ai(text){
    const data=await res.json();
    if(!res.ok){
     const why=data.error?.message||'';
-    if(res.status===401||res.status===403||/api key/i.test(why)){error='There is a problem with your AI key';break}
+    $('mic').textContent=`${res.status} ${model}: ${why.slice(0,120)}`;
+    if(res.status===401||/api key not valid|api_key_invalid|reported as leaked|api key expired/i.test(why)){error='Your AI key is not valid. Copy it again';break}
+    if(res.status===403) error='Google refused the request. Check the message at the top';
     if(/location/i.test(why)){error='The AI is not available from this location';break}
     continue;
    }
@@ -199,9 +203,9 @@ function status(t){$('mic').textContent=t}
 function listen(){
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!SR){status('🎤 No voice support here. Open in Chrome');return}
- const rec=new SR(); rec.lang='en-US'; rec.continuous=false; rec.interimResults=true;
+ const rec=new SR(); ear=rec; rec.lang='en-US'; rec.continuous=false; rec.interimResults=true;
  let done=new Set(), stop=false, wait=300;
- rec.onstart=()=>{done=new Set();status('🎤 Listening in English')};
+ rec.onstart=()=>{done=new Set(); if(!/^\d{3} /.test($('mic').textContent)) status('🎤 Listening in English')};
  rec.onresult=e=>{
   if(speaking) return;
   const t=Array.from(e.results,x=>x[0].transcript).join(' ');
@@ -222,7 +226,7 @@ function listen(){
   if(['not-allowed','service-not-allowed','language-not-supported'].includes(e.error)) stop=true;
  };
  rec.onend=()=>{if(!stop) setTimeout(go,wait)};
- const go=()=>{try{rec.start()}catch(e){status('🎤 '+e.message)}};
+ const go=()=>{if(speaking) return setTimeout(go,300); try{rec.start()}catch(e){status('🎤 '+e.message)}};
  go();
 }
 async function camera(){
@@ -261,7 +265,7 @@ async function loadTracker(){
 }
 $('go').onclick=async()=>{
  if(started) return; started=true; $('go').textContent='Loading...'; actx=actx||new AudioContext(); reply('Hello, I am ready');
- try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v14'; $('say').textContent='Show your palm to the camera'}
+ try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v15'; $('say').textContent='Show your palm to the camera'}
  catch(e){started=false; $('go').textContent='Try again'; $('say').textContent='Failed: '+e.message}
 };
 document.querySelectorAll('#pw button').forEach(b=>b.onclick=()=>{actx=actx||new AudioContext();run(b.dataset.c);if(!(hand&&bot.show))$('say').textContent='Show your palm first'});
