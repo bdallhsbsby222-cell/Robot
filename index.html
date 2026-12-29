@@ -3,26 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Little Robot v11</title>
+<title>Little Robot v12</title>
 <style>
 :root{--night:#04101f;--holo:#6ee6ff;--deep:#0f6dff;--text:#eafaff}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--text);font-family:system-ui,sans-serif}
 canvas{position:fixed;inset:0;width:100%;height:100%}
-#say{position:fixed;inset:auto 12px calc(178px + env(safe-area-inset-bottom));text-align:center;font-size:18px;text-shadow:0 1px 4px #000}
+#say{position:fixed;inset:auto 12px calc(84px + env(safe-area-inset-bottom));text-align:center;font-size:18px;text-shadow:0 1px 4px #000}
 #bar{position:fixed;inset:auto 12px calc(14px + env(safe-area-inset-bottom));display:flex;gap:10px}
 #mic{position:fixed;inset:calc(10px + env(safe-area-inset-top)) 12px auto;text-align:center;text-shadow:0 1px 4px #000}
 button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;background:#04101fcc;color:var(--text);font:inherit;font-size:17px}
 #go{background:var(--deep)}
-#pw{position:fixed;inset:auto 12px calc(76px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+#holo{pointer-events:none;z-index:3}
+#pw{position:fixed;inset:auto 12px calc(76px + env(safe-area-inset-bottom));display:none;grid-template-columns:repeat(5,1fr);gap:6px}
 #pw button{padding:9px 0;font-size:15px}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="mic"></div>
-<div id="say">v11 English. Tap Start and allow camera and mic</div>
+<div id="say">v12 English. Tap Start and allow camera and mic</div>
 <div id="pw"><button data-c="fire">Fire</button><button data-c="bolt">Bolt</button><button data-c="ice">Ice</button><button data-c="fly">Fly</button><button data-c="portal">Portal</button><button data-c="giant">Giant</button><button data-c="dragon">Dragon</button><button data-c="army">Army</button><button data-c="explode">Break</button><button data-c="assemble">Join</button></div>
-<div id="bar"><button id="go">Start v11</button><button id="flip">Flip camera</button></div>
+<div id="bar"><button id="go">Start v12</button><button id="flip">Flip camera</button></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=document.createElement('video');
@@ -182,7 +183,7 @@ async function loadTracker(){
 }
 $('go').onclick=async()=>{
  if(started) return; started=true; $('go').textContent='Loading...'; actx=actx||new AudioContext(); reply('Hello, I am ready');
- try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v11'; $('say').textContent='Show your palm to the camera'}
+ try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v12'; $('say').textContent='Show your palm to the camera'}
  catch(e){started=false; $('go').textContent='Try again'; $('say').textContent='Failed: '+e.message}
 };
 document.querySelectorAll('#pw button').forEach(b=>b.onclick=()=>{actx=actx||new AudioContext();run(b.dataset.c);if(!(hand&&bot.show))$('say').textContent='Show your palm first'});
@@ -376,11 +377,7 @@ const ring=(c,x,y,a,b=a)=>{c.beginPath();c.ellipse(x,y,a,b,0,0,7);c.stroke()};
 const line=(c,p)=>{c.beginPath();p.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.stroke()};
 const panels=[
  panel(-1.8,1.05,1.15,c=>{ring(c,128,90,70);for(const a of [20,45]){ring(c,128,90,a,70);ring(c,128,90,70,a)}ring(c,128,90,96,22);
-  c.beginPath();c.ellipse(108,62,24,17,.5,0,7);c.ellipse(140,116,15,30,-.3,0,7);c.fill()}),
- panel(1.82,.95,1.1,c=>{line(c,[[45,95],[48,30],[72,52],[104,52],[128,30],[131,95]]);ring(c,88,82,43,32);
-  line(c,[[20,145],[60,145],[72,120],[84,165],[96,135],[108,145],[150,145]]);for(let i=0;i<5;i++)c.fillRect(170,30+i*24,60-i%2*20,8)}),
- panel(1.92,0,1.05,c=>{for(const a of [15,32,50,66])ring(c,160,90,a);line(c,[[160,24],[160,156]]);line(c,[[94,90],[226,90]]);
-  for(let i=0;i<6;i++)c.fillRect(20+i*11,150-(i*37%55),7,i*37%55+6);for(let i=0;i<4;i++)c.fillRect(20,24+i*14,55-i*7,5)})];
+  c.beginPath();c.ellipse(108,62,24,17,.5,0,7);c.ellipse(140,116,15,30,-.3,0,7);c.fill()})];
 let glowHue=-1;
 function draw(x,y,r,t){
  const h=(bot.rainbow?t/12%360:bot.hue)/360, flick=Math.random()<.015?.55:1, a=bot.show*flick;
@@ -440,9 +437,75 @@ function draw(x,y,r,t){
  if(portal.visible){portal.position.set(root.position.x,root.position.y,-200);portal.scale.setScalar(r*Math.sin(Math.PI*k)*1.15);pRings.forEach((m,i)=>m.rotation.z=t/(120+i*60)*(i%2?-1:1));root.scale.multiplyScalar(Math.min(1,.15+k*1.6))}
  ren.render(scene,cam);
 }
+// ---- شاشة الحكي الهولوغرامية
+const hcv=document.createElement('canvas'); hcv.id='holo'; document.body.appendChild(hcv);
+const hg=hcv.getContext('2d');
+let msg='', msgAt=0;
+function wrap(text,max){
+ const out=[]; let l='';
+ for(let w of text.split(/\s+/).filter(Boolean)){
+  while(hg.measureText(w).width>max&&w.length>1){ // كلمة أطول من الشاشة
+   let n=w.length-1; while(n>1&&hg.measureText(w.slice(0,n)).width>max) n--;
+   if(l){out.push(l);l=''} out.push(w.slice(0,n)); w=w.slice(n);
+  }
+  const next=l?l+' '+w:w;
+  if(l&&hg.measureText(next).width>max){out.push(l);l=w} else l=next;
+ }
+ if(l) out.push(l); return out;
+}
+function screen(t){
+ const d=Math.min(devicePixelRatio,2), W=innerWidth, H=innerHeight;
+ if(hcv.width!==Math.round(W*d)||hcv.height!==Math.round(H*d)){hcv.width=Math.round(W*d);hcv.height=Math.round(H*d)}
+ hg.setTransform(d,0,0,d,0,0); hg.clearRect(0,0,W,H);
+ const on=hand&&bot.show>0;
+ $('say').style.visibility=on?'hidden':'visible';
+ if(!on) return;
+ const text=$('say').textContent;
+ if(text!==msg){ // الحكي يلي بيزيد ما بينكتب من الأول
+  if(!text.startsWith(msg)) msgAt=t;
+  msg=text;
+ }
+ const r=Math.min(W/5.6,Math.max(30,hand.size*.55*bot.now)), hue=bot.rainbow?t/12%360:bot.hue;
+ const w=Math.max(118,Math.min(W*.4,r*2));
+ let size=14, lines;
+ do{hg.font=`${size}px system-ui,sans-serif`; lines=wrap(msg,w-18)}while(lines.length*size*1.3>H*.38&&--size>9);
+ const lh=size*1.3, h=Math.max(r*1.9,lines.length*lh+34);
+ const big=bot.g>.3;
+ const x=big?W-w-8:Math.max(8,Math.min(W-w-8,bot.x+r*1.2));
+ const y=Math.max(44,Math.min(H-h-130,big?52:bot.y-r*1.5))+Math.sin(t/600)*3;
+ const col=a=>`hsla(${hue},100%,78%,${a*bot.show})`;
+ // شعاع الربط بين صدر الروبوت والشاشة
+ const sx=bot.x+r*.1, sy=bot.y-r*.35, ex=x, ey=y+Math.min(h-14,r*.9);
+ hg.shadowColor=`hsl(${hue},100%,60%)`; hg.shadowBlur=10;
+ hg.strokeStyle=col(.7); hg.lineWidth=1.5; hg.setLineDash([6,5]); hg.lineDashOffset=-t/40;
+ hg.beginPath(); hg.moveTo(sx,sy); hg.quadraticCurveTo((sx+ex)/2,sy-r*.5,ex,ey); hg.stroke(); hg.setLineDash([]);
+ const k=(t/900)%1, q=1-k;
+ hg.fillStyle=col(1); hg.beginPath();
+ hg.arc(q*q*sx+2*q*k*(sx+ex)/2+k*k*ex, q*q*sy+2*q*k*(sy-r*.5)+k*k*ey, 3,0,7); hg.fill();
+ hg.beginPath(); hg.arc(ex,ey,4,0,7); hg.fill();
+ // إطار الشاشة
+ const c=12;
+ hg.beginPath(); hg.moveTo(x+c,y); hg.lineTo(x+w,y); hg.lineTo(x+w,y+h-c); hg.lineTo(x+w-c,y+h);
+ hg.lineTo(x,y+h); hg.lineTo(x,y+c); hg.closePath();
+ hg.fillStyle=`hsla(${hue},80%,16%,${.6*bot.show})`; hg.fill();
+ hg.strokeStyle=col(.95); hg.lineWidth=2; hg.stroke();
+ hg.shadowBlur=0;
+ // خطوط المسح
+ hg.fillStyle=col(.07); for(let i=y+4;i<y+h-4;i+=4) hg.fillRect(x+3,i,w-6,1);
+ hg.fillStyle=col(.18); hg.fillRect(x+3,y+4+(t/18)%(h-18),w-6,10);
+ // رأس الشاشة وموجة الصوت
+ hg.fillStyle=col(.9); hg.fillRect(x+10,y+9,w*.3,3);
+ for(let i=0;i<6;i++){const v=speaking?3+9*Math.abs(Math.sin(t/90+i*1.3)):3; hg.fillRect(x+w-44+i*6,y+11-v/2,3,v)}
+ // الكتابة حرف حرف
+ let left=Math.floor((t-msgAt)/22);
+ hg.fillStyle=`rgba(255,255,255,${bot.show})`; hg.shadowBlur=6; hg.textBaseline='top';
+ lines.forEach((l,i)=>{if(left>0) hg.fillText(l.slice(0,left),x+9,y+24+i*lh); left-=l.length+1});
+ hg.shadowBlur=0;
+}
 let lastTime=-1;
 function frame(t){
  requestAnimationFrame(frame);
+ screen(t);
  const d=Math.min(devicePixelRatio,2), W=innerWidth, H=innerHeight;
  if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d)}
  g.setTransform(d,0,0,d,0,0); g.clearRect(0,0,W,H);
@@ -468,9 +531,9 @@ function frame(t){
  if(!hand||!bot.show) return;
  bot.now+=(bot.scale-bot.now)*.12;
  bot.g+=((t<bot.giant?1:0)-bot.g)*.08;
- let r=Math.min(W/5,Math.max(30,hand.size*.55*bot.now)); const [px,py]=hand.palm;
+ let r=Math.min(W/5.6,Math.max(30,hand.size*.55*bot.now)); const [px,py]=hand.palm;
  r+=(Math.min(W*.25,H*.16)-r)*bot.g;
- const tx=Math.max(r*2.45,Math.min(W-r*2.45,px)), ty=Math.max(r*2,Math.min(H-r*1.7,py-r*1.9));
+ const tx=Math.max(r*2.45,Math.min(W-r*3,px)), ty=Math.max(r*2,Math.min(H-r*1.7,py-r*1.9));
  if(bot.show<.15){bot.x=tx;bot.y=ty;bot.vx=bot.vy=0}
  let gx=tx, gy=ty;
  if(bot.fly&&t-bot.fly<6000){const q=(t-bot.fly)/1000*2.1; gx=W/2+Math.sin(q)*W*.33; gy=H*.38-Math.cos(q*1.4)*H*.2}
