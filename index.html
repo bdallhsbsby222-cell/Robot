@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Little Robot v13</title>
+<title>Little Robot v14</title>
 <style>
 :root{--night:#04101f;--holo:#6ee6ff;--deep:#0f6dff;--text:#eafaff}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--text);font-family:system-ui,sans-serif}
@@ -13,6 +13,9 @@ canvas{position:fixed;inset:0;width:100%;height:100%}
 #mic{position:fixed;inset:calc(10px + env(safe-area-inset-top)) 12px auto;text-align:center;text-shadow:0 1px 4px #000}
 button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;background:#04101fcc;color:var(--text);font:inherit;font-size:17px}
 #go{background:var(--deep)}
+#keybox{display:none;position:fixed;inset:25% 16px auto;z-index:10;padding:16px;border:2px solid var(--holo);border-radius:20px;background:#04101ff2;text-align:center}
+#keybox input{box-sizing:border-box;width:100%;padding:12px;margin-bottom:12px;font-size:16px}
+#keybox div{display:flex;gap:8px}
 #holo{pointer-events:none;z-index:3}
 #pw{position:fixed;inset:auto 12px calc(76px + env(safe-area-inset-bottom));display:none;grid-template-columns:repeat(5,1fr);gap:6px}
 #pw button{padding:9px 0;font-size:15px}
@@ -20,10 +23,11 @@ button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;backg
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="keybox"><p>Paste your Gemini API key</p><input id="keyin" type="password" autocomplete="off" placeholder="API key"><div><button id="keysave">Save</button><button id="keydel">Delete</button><button id="keyx">Close</button></div></div>
 <div id="mic"></div>
-<div id="say">v13 English. Tap Start and allow camera and mic</div>
+<div id="say">v14 English. Tap Start and allow camera and mic</div>
 <div id="pw"><button data-c="fire">Fire</button><button data-c="bolt">Bolt</button><button data-c="ice">Ice</button><button data-c="fly">Fly</button><button data-c="portal">Portal</button><button data-c="giant">Giant</button><button data-c="dragon">Dragon</button><button data-c="army">Army</button><button data-c="explode">Break</button><button data-c="assemble">Join</button></div>
-<div id="bar"><button id="go">Start v13</button><button id="flip">Flip camera</button></div>
+<div id="bar"><button id="go">Start v14</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=document.createElement('video');
@@ -110,10 +114,58 @@ function reply(t){
  speaking=true; const done=()=>{speaking=false;clearTimeout(quiet)};
  u.onend=u.onerror=done; quiet=setTimeout(done,2500+t.length*110); speechSynthesis.speak(u);
 }
-const ASK=/^(what|who|how|where|when|why|tell|say|my name|thank|i love|good|calculate)\b/;
+const ASK=/^(what|who|how|where|when|why|tell|say|can|could|do|does|is|are|explain|my name|thank|i love|good|calculate)\b/;
 const pick=a=>a[Math.random()*a.length|0];
 const save=(k,v)=>{try{localStorage.setItem(k,v)}catch{}}, load=k=>{try{return localStorage.getItem(k)}catch{return null}};
+// ---- الذكاء الاصطناعي (Gemini)
+// بيجرب الأقوى أولاً، وإذا خلصت حصته أو مو متاح بينزل للي بعده
+const MODELS=['gemini-helium','gemini-4-hydrogen','gemini-3.8-flash','gemini-3.5-flash-lite','gemini-3.1-flash-lite'];
+const ACTIONS=['fire','bolt','ice','fly','portal','giant','army','explode','assemble','dragon','robot','ball','jump','dance'];
+const VISION=/\b(this|that|these|see|look|looking|holding|wearing|read|colou?r|hand|front of)\b/;
+let history=[], busy=false;
+function snapshot(){
+ if(!video.videoWidth) return null;
+ const k=Math.min(1,768/Math.max(video.videoWidth,video.videoHeight)), c=document.createElement('canvas');
+ c.width=video.videoWidth*k; c.height=video.videoHeight*k; c.getContext('2d').drawImage(video,0,0,c.width,c.height);
+ return c.toDataURL('image/jpeg',.8).split(',')[1];
+}
+async function ai(text){
+ if(busy) return; busy=true; lastTalk=performance.now();
+ setMood('curious',30000); sfx('beep'); $('say').textContent='Thinking...';
+ const parts=[{text}], img=VISION.test(clean(text))&&snapshot();
+ if(img) parts.push({inlineData:{mimeType:'image/jpeg',data:img}});
+ const body={
+  systemInstruction:{parts:[{text:`You are a tiny friendly hologram robot standing on the user's hand. You hear them through speech recognition, so guess the meaning when words are slightly wrong. Answer in simple English, at most 2 short sentences, no markdown, no emojis. Now: ${new Date().toString()}. Reply as JSON: {"reply": string, "mood": "normal"|"happy"|"sad"|"angry"|"curious", "action": "none"|${ACTIONS.map(a=>`"${a}"`).join('|')}}. Use an action only when the user asks you to do it.`}]},
+  contents:[...history,{role:'user',parts}],
+  generationConfig:{responseMimeType:'application/json',thinkingConfig:{thinkingLevel:'low'}}
+ };
+ let error='The AI is busy. Try again later';
+ for(const model of MODELS){
+  const stop=new AbortController(), timer=setTimeout(()=>stop.abort(),20000);
+  try{
+   const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+    {method:'POST',signal:stop.signal,headers:{'Content-Type':'application/json','x-goog-api-key':load('key')},body:JSON.stringify(body)});
+   const data=await res.json();
+   if(!res.ok){
+    const why=data.error?.message||'';
+    if(res.status===401||res.status===403||/api key/i.test(why)){error='There is a problem with your AI key';break}
+    if(/location/i.test(why)){error='The AI is not available from this location';break}
+    continue;
+   }
+   const raw=(data.candidates?.[0]?.content?.parts||[]).filter(x=>!x.thought).map(x=>x.text||'').join('');
+   if(!raw) continue;
+   let out; try{out=JSON.parse(raw.replace(/```json|```/g,''))}catch{out={reply:raw}}
+   history.push({role:'user',parts:[{text}]},{role:'model',parts:[{text:raw}]}); history=history.slice(-12);
+   if(ACTIONS.includes(out.action)) run(out.action);
+   setMood(out.mood||'normal'); status('🤖 '+model);
+   busy=false; return reply(String(out.reply||'Okay').slice(0,300));
+  }catch(e){error='I could not reach the AI. Check your internet'}
+  finally{clearTimeout(timer)}
+ }
+ busy=false; setMood('sad',4000); reply(error);
+}
 async function answer(text){
+ if(load('key')) return ai(text);
  const q=clean(text), has=r=>r.test(q), name=load('name');
  const m=text.toLowerCase().match(/(\d+(?:\.\d+)?)\s*(\+|plus|-|minus|\*|×|x|times|multiplied by|\/|÷|divided by|over)\s*(\d+(?:\.\d+)?)/);
  if(m){
@@ -156,13 +208,13 @@ function listen(){
   $('say').textContent='Heard: '+t; wait=300; lastTalk=performance.now();
   if(bot.mood==='sleep'&&!/sleep|good night/i.test(t)){setMood('happy',2500);sfx('beep')}
   const q=clean(t), final=e.results[e.results.length-1].isFinal;
-  if(SEE.test(q)){ if(e.results[e.results.length-1].isFinal) look(); return }
+  if(SEE.test(q)){ if(e.results[e.results.length-1].isFinal) load('key')?ai(t):look(); return }
   if(/\bwave\b/.test(q)) waveEnd=performance.now()+2500;
   if(ASK.test(q)){ if(final) answer(t); return }        // سؤال: ما منعتبره أمر
   const found=parse(t);
   found.forEach(c=>{if(!done.has(c)){done.add(c);run(c)}});
   if(found.length) $('say').textContent+=' ✓ '+found.join(', ');
-  if(final&&!found.length&&/joke|story|time|name|[0-9]/.test(clean(t)+t)) answer(t);
+  if(final&&!found.length&&(load('key')?q.includes(' '):/joke|story|time|name|[0-9]/.test(clean(t)+t))) answer(t);
  };
  rec.onerror=e=>{
   if(e.error==='no-speech'||e.error==='aborted') return;
@@ -209,11 +261,16 @@ async function loadTracker(){
 }
 $('go').onclick=async()=>{
  if(started) return; started=true; $('go').textContent='Loading...'; actx=actx||new AudioContext(); reply('Hello, I am ready');
- try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v13'; $('say').textContent='Show your palm to the camera'}
+ try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v14'; $('say').textContent='Show your palm to the camera'}
  catch(e){started=false; $('go').textContent='Try again'; $('say').textContent='Failed: '+e.message}
 };
 document.querySelectorAll('#pw button').forEach(b=>b.onclick=()=>{actx=actx||new AudioContext();run(b.dataset.c);if(!(hand&&bot.show))$('say').textContent='Show your palm first'});
 addEventListener('error',e=>$('mic').textContent='Error: '+e.message+' (line '+e.lineno+')');
+const keybox=show=>$('keybox').style.display=show?'block':'none';
+$('keyb').onclick=()=>{$('keyin').value='';keybox(true)};
+$('keyx').onclick=()=>keybox(false);
+$('keysave').onclick=()=>{const k=$('keyin').value.trim(); if(!k) return; save('key',k); keybox(false); actx=actx||new AudioContext(); reply(load('key')===k?'My AI brain is ready':'I could not save the key')};
+$('keydel').onclick=()=>{save('key',''); history=[]; keybox(false); $('say').textContent='AI key deleted'};
 $('flip').onclick=async()=>{facing=facing==='user'?'environment':'user'; if(started) await camera().catch(e=>$('say').textContent=e.message)};
 
 // الرسم
