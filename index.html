@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Little Robot v22</title>
+<title>Little Robot v23</title>
 <style>
 :root{--night:#04101f;--holo:#6ee6ff;--deep:#0f6dff;--text:#eafaff}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--text);font-family:system-ui,sans-serif}
@@ -27,9 +27,9 @@ button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;backg
 <canvas id="c"></canvas>
 <div id="keybox"><p>Paste your Gemini API key</p><input id="keyin" type="password" autocomplete="off" placeholder="API key"><div><button id="keysave">Save</button><button id="keydel">Delete</button><button id="keyx">Close</button></div></div>
 <div id="mic"></div>
-<div id="say">v22 English. Tap Start and allow camera and mic</div>
+<div id="say">v23 English. Tap Start and allow camera and mic</div>
 <div id="pw"><button data-c="fire">Fire</button><button data-c="bolt">Bolt</button><button data-c="ice">Ice</button><button data-c="fly">Fly</button><button data-c="portal">Portal</button><button data-c="giant">Giant</button><button data-c="dragon">Dragon</button><button data-c="army">Army</button><button data-c="explode">Break</button><button data-c="assemble">Join</button></div>
-<div id="bar"><button id="go">Start v22</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
+<div id="bar"><button id="go">Start v23</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=document.createElement('video');
@@ -244,7 +244,7 @@ function listen(){
 }
 async function camera(){
  video.srcObject?.getTracks().forEach(t=>t.stop());
- video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}}});
+ video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}}});
  await video.play();
  const cam1=video.srcObject.getVideoTracks()[0];
  if(cam1.getCapabilities?.().focusMode?.includes('continuous')) cam1.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
@@ -280,7 +280,7 @@ async function loadTracker(){
 }
 $('go').onclick=async()=>{
  if(started) return; started=true; $('go').textContent='Loading...'; actx=actx||new AudioContext(); reply('Hello, I am ready');
- try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v22'; $('say').textContent='Show your palm to the camera'}
+ try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v23'; $('say').textContent='Show your palm to the camera'}
  catch(e){started=false; $('go').textContent='Try again'; $('say').textContent='Failed: '+e.message}
 };
 document.querySelectorAll('#pw button').forEach(b=>b.onclick=()=>{actx=actx||new AudioContext();run(b.dataset.c);if(!(hand&&bot.show))$('say').textContent='Show your palm first'});
@@ -295,7 +295,7 @@ $('flip').onclick=async()=>{facing=facing==='user'?'environment':'user'; if(star
 // الرسم
 // ---- الروبوت الهولوغرامي 3D
 const layer=document.createElement('canvas'); cv.after(layer);
-const ren=new THREE.WebGLRenderer({canvas:layer,alpha:true,antialias:true,powerPreference:'high-performance'});
+const ren=new THREE.WebGLRenderer({canvas:layer,alpha:true,antialias:false,powerPreference:'high-performance'});
 const scene=new THREE.Scene(), cam=new THREE.OrthographicCamera(0,1,1,0,-3000,3000);
 const uni={cA:{value:new THREE.Color(0x3fe0ff)},cB:{value:new THREE.Color(0x9a6bff)},alpha:{value:1}};
 ren.setClearColor(0x000000,0);
@@ -308,8 +308,8 @@ scene.add(new THREE.HemisphereLight(0xffffff,0x9c98bd,.9));
 const key=new THREE.DirectionalLight(0xffffff,1.1); key.position.set(-.6,.9,1); scene.add(key);
 const hemi=scene.children.find(o=>o.isHemisphereLight);
 const rim=new THREE.DirectionalLight(0xb9c4ff,1.2); rim.position.set(1,.2,-.5); scene.add(rim);
-const white=new THREE.MeshPhysicalMaterial({color:0xf2efec,roughness:.34,metalness:0,clearcoat:1,clearcoatRoughness:.08,envMapIntensity:.55,side:THREE.DoubleSide});
-const darkM=new THREE.MeshPhysicalMaterial({color:0x030308,roughness:.12,metalness:.1,clearcoat:1,clearcoatRoughness:.03,envMapIntensity:.45});
+const white=new THREE.MeshStandardMaterial({color:0xf2efec,roughness:.2,metalness:0,envMapIntensity:.55,side:THREE.DoubleSide});
+const darkM=new THREE.MeshStandardMaterial({color:0x030308,roughness:.12,metalness:.1,envMapIntensity:.45});
 // ضو متدرّج من السماوي للبنفسجي
 const neonM=new THREE.ShaderMaterial({uniforms:uni,side:THREE.DoubleSide,transparent:true,
  vertexShader:`varying vec2 v; void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -343,7 +343,7 @@ function visor(cx,cy,a,b,k){const g3=new THREE.RingGeometry(.0005,1,72,16), p=g3
 add(head,visor(.05,-.01,.62,.48,1.012),darkM);
 // إطار رفيع حوالين الشاشة
 const rimPts=Array.from({length:73},(_,i)=>{const a=i/72*Math.PI*2;return surf(.05+Math.cos(a)*.625,-.01+Math.sin(a)*.485,1.012)});
-add(head,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rimPts),144,.012,8,true),new THREE.MeshPhysicalMaterial({color:0x8d8aa0,roughness:.2,metalness:.6}));
+add(head,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rimPts),144,.012,8,true),new THREE.MeshStandardMaterial({color:0x8d8aa0,roughness:.2,metalness:.6}));
 // العيون المقوّسة المبتسمة
 const robotEyes=[-1,1].map(s=>{
  const ex=.05+s*.26, ey=-.02, c=surf(ex,ey,1.035), g2=new THREE.Group(); g2.position.copy(c); head.add(g2);
@@ -360,7 +360,7 @@ const mouth=sc(add(head,cap(.022,.1),eyeM,.05,-.24,surf(.05,-.24,1.035).z),1,1,.
 for(const s of [-1,1]){
  const ear=new THREE.Group(); ear.position.set(s*(HX-.04),-.04,0); ear.rotation.y=s*Math.PI/2; head.add(ear);
  const d=add(ear,new THREE.CylinderGeometry(.27,.3,.12,48),white); d.rotation.x=Math.PI/2;
- sc(add(ear,ball(.2),new THREE.MeshPhysicalMaterial({color:0xb9b2e8,roughness:.1,metalness:.5,clearcoat:1}),0,0,.05),1,1,.3);
+ sc(add(ear,ball(.2),new THREE.MeshStandardMaterial({color:0xb9b2e8,roughness:.1,metalness:.5}),0,0,.05),1,1,.3);
  add(ear,new THREE.TorusGeometry(.215,.028,12,64),neonM,0,0,.075);
  add(ear,new THREE.TorusGeometry(.125,.014,8,48),neonM,0,0,.12);
 }
@@ -382,7 +382,7 @@ const legs=[-1,1].map(s=>{const g2=new THREE.Group(); g2.position.set(s*.29,-.4,
  add(g2,legGeo,white,0,.4,.02);
  const slot=add(g2,cap(.033,.17),neonM,0,-.405,.252); slot.rotation.z=Math.PI/2; sc(slot,1,1,.5); return {s,g:g2}});
 // ---- الأغراض يلي بيلبسها
-const mat=(color,metalness=0,roughness=.3)=>new THREE.MeshPhysicalMaterial({color,metalness,roughness,clearcoat:1,side:THREE.DoubleSide});
+const mat=(color,metalness=0,roughness=.3)=>new THREE.MeshStandardMaterial({color,metalness,roughness,side:THREE.DoubleSide});
 const gold=mat(0xffc54a,.9,.2), red=mat(0xe0374a), black=mat(0x15151f,.4,.2);
 const items={}; for(const k of ['glasses','hat','headphones','crown']){items[k]=new THREE.Group(); items[k].visible=false; head.add(items[k])}
 {const z=surf(.31,-.02,1).z+.1;
@@ -638,7 +638,7 @@ function wrap(text,max){
  if(l) out.push(l); return out;
 }
 function screen(t){
- const d=Math.min(devicePixelRatio,1.5), W=innerWidth, H=innerHeight;
+ const d=Math.min(devicePixelRatio,1.25), W=innerWidth, H=innerHeight;
  if(hcv.width!==Math.round(W*d)||hcv.height!==Math.round(H*d)){hcv.width=Math.round(W*d);hcv.height=Math.round(H*d)}
  hg.setTransform(d,0,0,d,0,0); hg.clearRect(0,0,W,H);
  const on=hand&&bot.show>0;
@@ -725,22 +725,30 @@ function effectsOver(t){
  hg.restore();
 }
 let lastTime=-1, lastDetect=0;
+// ---- جودة تلقائية: إذا الجهاز عم يقطّع منخفف
+let detectGap=65, q3=1, lastT=0, avg=25, checkAt=0;
+function quality(t){
+ const dt=t-lastT; lastT=t; if(dt>0&&dt<500) avg+=(dt-avg)*.05;
+ if(t-checkAt<3000) return; checkAt=t;
+ if(avg>38&&q3>.6){q3-=.2; detectGap=Math.min(110,detectGap+20); cam.right=0}
+}
 function frame(t){
+ quality(t);
  requestAnimationFrame(frame);
  feelings(t);
  screen(t);
  effectsOver(t);
- const d=Math.min(devicePixelRatio,1.5), W=innerWidth, H=innerHeight;
+ const d=Math.min(devicePixelRatio,1.25), W=innerWidth, H=innerHeight;
  if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d)}
  g.setTransform(d,0,0,d,0,0); g.clearRect(0,0,W,H);
- if(cam.right!==W||cam.top!==H){ren.setPixelRatio(d);ren.setSize(W,H,false);cam.right=W;cam.top=H;cam.updateProjectionMatrix()}
+ if(cam.right!==W||cam.top!==H){ren.setPixelRatio(q3);ren.setSize(W,H,false);cam.right=W;cam.top=H;cam.updateProjectionMatrix()}
  ren.clear();
  if(!video.videoWidth) return;
  const s=Math.max(W/video.videoWidth,H/video.videoHeight), vw=video.videoWidth*s, vh=video.videoHeight*s,
   ox=(W-vw)/2, oy=(H-vh)/2, mirror=facing==='user';
  g.save(); if(mirror){g.translate(W,0);g.scale(-1,1)} g.drawImage(video,ox,oy,vw,vh); g.restore();
  g.fillStyle='rgba(6,0,18,.12)'; g.fillRect(0,0,W,H);
- if(tracker&&video.currentTime!==lastTime&&t-lastDetect>40){
+ if(tracker&&video.currentTime!==lastTime&&t-lastDetect>detectGap){
   lastTime=video.currentTime; lastDetect=t;
   const all=tracker.detectForVideo(video,t).landmarks.map(p=>{
    const pts=p.map(q=>{const x=ox+q.x*vw;return[mirror?W-x:x,oy+q.y*vh]});
