@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.json">
-<title>Little Robot v25</title>
+<title>Little Robot v26</title>
 <style>
 :root{--night:#04101f;--holo:#6ee6ff;--deep:#0f6dff;--text:#eafaff}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--text);font-family:system-ui,sans-serif}
@@ -28,10 +28,9 @@ button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;backg
 <canvas id="c"></canvas>
 <div id="keybox"><p>Paste your Gemini API key</p><input id="keyin" type="password" autocomplete="off" placeholder="API key"><div><button id="keysave">Save</button><button id="keydel">Delete</button><button id="keyx">Close</button></div></div>
 <div id="mic"></div>
-<div id="say">v25 English. Tap Start and allow camera and mic</div>
+<div id="say">v26 English. Tap Start and allow camera and mic</div>
 <div id="pw"><button data-c="fire">Fire</button><button data-c="bolt">Bolt</button><button data-c="ice">Ice</button><button data-c="fly">Fly</button><button data-c="portal">Portal</button><button data-c="giant">Giant</button><button data-c="dragon">Dragon</button><button data-c="army">Army</button><button data-c="explode">Break</button><button data-c="assemble">Join</button></div>
-<div id="bar"><button id="go">Start v25</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<div id="bar"><button id="go">Start v26</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=document.createElement('video');
@@ -40,7 +39,7 @@ const COLORS={blue:200,red:355,green:120,purple:275,pink:320,gold:42};
 const bot={x:0,y:0,vx:0,vy:0,shape:'robot',hue:250,tinted:false,rainbow:false,scale:1,now:1,jump:0,dance:0,giant:0,g:0,pose:'stand',wear:{},tap:0,pet:0,tickle:0,up:0,army:false,apart:0,ap:0,fly:0,born:-1e9,power:null,mood:'normal',show:0};
 let moodEnd=0, lastTalk=0, lastHand=0, waveEnd=0, detector=null, loadingEyes=null, found=null, vis=null;
 function setMood(m,ms=6000){bot.mood=m; moodEnd=m==='sleep'?Infinity:performance.now()+ms}
-let ear=null, tracker=null, facing='user', hand=null, seen=0, speaking=false, started=false, quiet=0;
+let live=false, ear=null, tracker=null, facing='user', hand=null, seen=0, speaking=false, started=false, quiet=0;
 
 // الأوامر بالإنكليزي
 const WORDS={ball:'ball circle',rect:'rectangle square box',tri:'triangle pyramid',robot:'robot',
@@ -49,7 +48,7 @@ const WORDS={ball:'ball circle',rect:'rectangle square box',tri:'triangle pyrami
  red:'red',green:'green',purple:'purple',pink:'pink',gold:'gold golden yellow',blue:'blue',rainbow:'rainbow',hello:'hello hi hey',
  fire:'fire flame burn',bolt:'lightning thunder electric',ice:'ice freeze snow frozen',fly:'fly flying flight',back:'back return',portal:'portal appear',
  giant:'giant huge',dragon:'dragon',army:'army clone clones soldiers',explode:'explode break scatter',assemble:'assemble gather together',
- walk:'walk walking',sit:'sit sitting',stand:'stand stop',glasses:'glasses sunglasses',hat:'hat cap',headphones:'headphones headset',crown:'crown',off:'remove off naked',classic:'classic old',pro:'pro hero new'};
+ walk:'walk walking',sit:'sit sitting',stand:'stand stop',glasses:'glasses sunglasses',hat:'hat cap',headphones:'headphones headset',crown:'crown',off:'remove off naked',feed:'feed food eat apple'};
 const MAP={}; for(const [c,w] of Object.entries(WORDS)) w.split(' ').forEach(x=>MAP[x]=c);
 const clean=t=>t.toLowerCase().replace(/what's/g,'what is').replace(/who's/g,'who is').replace(/don't/g,'dont').replace(/[^a-z\s]/g,' ').replace(/\s+/g,' ').trim();
 function parse(text){
@@ -63,7 +62,7 @@ function parse(text){
 }
 function run(c){
  const now=performance.now();
- if(c==='classic'||c==='pro'){usePro(c==='pro');bot.shape='robot';sfx('portal');return}
+ if(c==='feed') return feed();
  if(['walk','sit','stand'].includes(c)){bot.pose=c;bot.shape='robot';setMood('happy',2000);sfx('beep');return}
  if(['glasses','hat','headphones','crown'].includes(c)){bot.wear[c]=true;if(c==='hat')delete bot.wear.crown;if(c==='crown')delete bot.wear.hat;bot.shape='robot';setMood('happy',2000);sfx('ice');return}
  if(c==='off'){bot.wear={};sfx('beep');return}
@@ -118,7 +117,7 @@ function sfx(k){
 }
 function reply(t){
  $('say').textContent=t;
- if(!window.speechSynthesis) return;
+ if(live||!window.speechSynthesis) return;
  speechSynthesis.cancel(); clearTimeout(quiet);
  const u=new SpeechSynthesisUtterance(t); u.lang='en-US'; u.pitch=1.5;
  speaking=true; ear?.abort(); const done=()=>{speaking=false;clearTimeout(quiet)};
@@ -223,7 +222,7 @@ function listen(){
  let done=new Set(), stop=false, wait=300;
  rec.onstart=()=>{done=new Set(); if(!/^\d{3} /.test($('mic').textContent)) status('🎤 Listening in English')};
  rec.onresult=e=>{
-  if(speaking) return;
+  if(speaking||live) return;
   const t=Array.from(e.results,x=>x[0].transcript).join(' ');
   $('say').textContent='Heard: '+t; wait=300; lastTalk=performance.now();
   if(bot.mood==='sleep'&&!/sleep|good night/i.test(t)){setMood('happy',2500);sfx('beep')}
@@ -242,7 +241,7 @@ function listen(){
   if(['not-allowed','service-not-allowed','language-not-supported'].includes(e.error)) stop=true;
  };
  rec.onend=()=>{if(!stop) setTimeout(go,wait)};
- const go=()=>{if(speaking) return setTimeout(go,300); try{rec.start()}catch(e){status('🎤 '+e.message)}};
+ const go=()=>{if(speaking||live) return setTimeout(go,300); try{rec.start()}catch(e){status('🎤 '+e.message)}};
  go();
 }
 async function camera(){
@@ -283,11 +282,107 @@ async function loadTracker(){
 }
 $('go').onclick=async()=>{
  if(started) return; started=true; $('go').textContent='Loading...'; actx=actx||new AudioContext(); reply('Hello, I am ready');
- try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v25'; $('say').textContent='Show your palm to the camera'}
+ try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v26'; $('say').textContent='Show your palm to the camera'}
  catch(e){started=false; $('go').textContent='Try again'; $('say').textContent='Failed: '+e.message}
 };
 document.querySelectorAll('#pw button').forEach(b=>b.onclick=()=>{actx=actx||new AudioContext();run(b.dataset.c);if(!(hand&&bot.show))$('say').textContent='Show your palm first'});
 addEventListener('error',e=>$('mic').textContent='Error: '+e.message+' (line '+e.lineno+')');
+// ---- حياة الروبوت: ذاكرة وجوع ونوم ومستويات
+const life=Object.assign({food:80,energy:80,joy:70,xp:0,facts:[],at:Date.now()},JSON.parse(load('life')||'{}'));
+const clamp=v=>Math.max(0,Math.min(100,v)), level=()=>1+Math.floor(Math.sqrt(life.xp/20));
+const GIFTS={2:'headphones',3:'glasses',4:'hat',6:'crown'};
+const hud=document.createElement('div');
+hud.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 34px);left:8px;z-index:5;color:#bff;font:13px sans-serif;text-shadow:0 0 6px #000;pointer-events:none';
+document.body.appendChild(hud);
+function tick(){
+ const min=Math.min(2880,(Date.now()-life.at)/60000); life.at=Date.now();
+ life.food=clamp(life.food-min*.25); life.joy=clamp(life.joy-min*.15);
+ life.energy=clamp(life.energy+(bot.mood==='sleep'?min*8:-min*.2));
+ hud.textContent=`⭐ ${level()}  🍎 ${life.food|0}  ⚡ ${life.energy|0}  💜 ${life.joy|0}`;
+ save('life',JSON.stringify(life));
+}
+function gain(xp,joy=0){
+ const before=level(); life.xp+=xp; life.joy=clamp(life.joy+joy);
+ if(level()>before){const gift=GIFTS[level()]; if(gift) run(gift); sfx('portal'); $('say').textContent='Level '+level()+'!'}
+ tick();
+}
+function feed(){life.food=clamp(life.food+30); setMood('happy',3000); sfx('ice'); gain(3,5)}
+setInterval(tick,5000); tick();
+
+// ---- المحادثة الحية (Gemini Live)
+let ws=null, mic=null, proc=null, inCtx=null, playAt=0, playing=[], camTimer=0, heard='', said='';
+const send=o=>{if(ws?.readyState===1) ws.send(JSON.stringify(o))};
+const b64=u=>{let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)};
+function hush(){playing.forEach(n=>{try{n.stop()}catch{}}); playing=[]; playAt=0; speaking=false}
+function play(data){
+ const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0)), pcm=new Int16Array(bytes.buffer,0,bytes.length>>1);
+ const buf=actx.createBuffer(1,pcm.length,24000), ch=buf.getChannelData(0);
+ for(let i=0;i<pcm.length;i++) ch[i]=pcm[i]/32768;
+ const n=actx.createBufferSource(); n.buffer=buf; n.connect(actx.destination);
+ playAt=Math.max(playAt,actx.currentTime+.05); n.start(playAt); playAt+=buf.duration;
+ playing.push(n); speaking=true;
+ n.onended=()=>{playing=playing.filter(x=>x!==n); if(!playing.length) speaking=false};
+}
+const fn=(name,description,key,schema)=>({name,description,...(key&&{parameters:{type:'OBJECT',properties:{[key]:schema},required:[key]}})});
+function setup(){
+ tick();
+ return {setup:{model:'models/gemini-live-1',generationConfig:{responseModalities:['AUDIO']},
+  systemInstruction:{parts:[{text:`You are a tiny glossy white robot living on the user's hand, with your own personality. Speak Arabic in Modern Standard Arabic (فصحى), or English if the user speaks English. Keep replies short. Understand the meaning even if words are slightly wrong.
+Your state (0-100): fullness ${life.food|0}, energy ${life.energy|0}, happiness ${life.joy|0}, level ${level()}. If fullness or energy is under 30, mention it naturally, once.
+Things you remember about the user: ${life.facts.join('; ')||'nothing yet'}.
+Call do_action to move or transform, remember when the user tells you something worth keeping, forget_all if they ask you to forget, feed when they give you food.`}]},
+  tools:[{functionDeclarations:[fn('do_action','Make the robot do something','action',{type:'STRING',enum:[...ACTIONS,'happy','sad','angry','big','small','normal','hello','back','red','green','blue','pink','gold','purple','rainbow']}),
+   fn('remember','Save a fact about the user','fact',{type:'STRING'}),fn('forget_all','Erase all saved facts'),fn('feed','The user feeds the robot')]}],
+  inputAudioTranscription:{},outputAudioTranscription:{},contextWindowCompression:{slidingWindow:{}}}};
+}
+function stopLive(msg){
+ const w=ws; ws=null; w?.close(); clearInterval(camTimer); hush();
+ proc?.disconnect(); inCtx?.close(); mic?.getTracks().forEach(t=>t.stop()); proc=inCtx=mic=null;
+ live=false; $('live').textContent='Talk live'; if(msg) status(msg);
+}
+async function startLive(){
+ if(!load('key')) return keybox(true);
+ live=true; ear?.abort(); speechSynthesis?.cancel(); $('live').textContent='Stop live';
+ actx=actx||new AudioContext(); actx.resume(); status('Connecting...');
+ try{
+  mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  inCtx=new AudioContext({sampleRate:16000}); proc=inCtx.createScriptProcessor(2048,1,1);
+ }catch(e){return stopLive('Mic error: '+e.message)}
+ const sock=ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(load('key')));
+ sock.onopen=()=>send(setup());
+ sock.onclose=e=>{if(ws===sock) stopLive(`Live stopped ${e.code} ${e.reason}`.slice(0,150))};
+ sock.onmessage=async e=>{
+  const m=JSON.parse(typeof e.data==='string'?e.data:await e.data.text());
+  if(ws!==sock) return;
+  if(m.setupComplete){
+   status('🟢 Live: talk now'); inCtx.createMediaStreamSource(mic).connect(proc); proc.connect(inCtx.destination);
+   proc.onaudioprocess=a=>{const f=a.inputBuffer.getChannelData(0), p=new Int16Array(f.length);
+    for(let i=0;i<f.length;i++) p[i]=Math.max(-1,Math.min(1,f[i]))*32767;
+    send({realtimeInput:{audio:{data:b64(new Uint8Array(p.buffer)),mimeType:'audio/pcm;rate=16000'}}})};
+   camTimer=setInterval(()=>{const data=snapshot(); if(data) send({realtimeInput:{video:{data,mimeType:'image/jpeg'}}})},1000);
+  }
+  const c=m.serverContent;
+  if(c){
+   if(c.interrupted) hush();
+   c.modelTurn?.parts?.forEach(p=>p.inlineData&&play(p.inlineData.data));
+   if(c.inputTranscription){heard+=c.inputTranscription.text||''; lastTalk=performance.now()}
+   if(c.outputTranscription){said+=c.outputTranscription.text||''; $('say').textContent=said.slice(-200)}
+   if(c.turnComplete){if(heard) gain(1,2); heard=said=''}
+  }
+  if(m.toolCall) send({toolResponse:{functionResponses:m.toolCall.functionCalls.map(f=>{
+   const a=f.args||{};
+   if(f.name==='do_action') run(a.action);
+   if(f.name==='remember'&&a.fact){life.facts=[...life.facts,String(a.fact).slice(0,120)].slice(-30); gain(2,3)}
+   if(f.name==='forget_all'){life.facts=[]; tick()}
+   if(f.name==='feed') feed();
+   return {id:f.id,name:f.name,response:{result:'done'}};
+  })}});
+  if(m.goAway){stopLive(); startLive()}
+ };
+}
+const btn=document.createElement('button'); btn.id='live'; btn.textContent='Talk live'; $('bar').appendChild(btn);
+btn.onclick=async()=>{if(live) return stopLive('Live off'); if(!started) await $('go').onclick(); startLive()};
+
 const keybox=show=>$('keybox').style.display=show?'block':'none';
 $('keyb').onclick=()=>{$('keyin').value='';keybox(true)};
 $('keyx').onclick=()=>keybox(false);
@@ -510,62 +605,13 @@ glow(root,0,-1.06,-.2,1.7,.28,.3);
 let glowHue=-1;
 // ---- يمشي ويقعد وينام
 let walkAt=0, lastPose=0;
-// ---- الشخصية الاحترافية: مجسم بمفاصل وحركات
-const oldParts=[...R.children], holder=new THREE.Group(); R.add(holder);
-let hero=null, mixer=null, acts={}, cur=null, neck=null, faces=[], pro=false;
-function usePro(on){
- pro=on&&!!hero; if(hero) hero.visible=pro;
- oldParts.forEach(o=>o.visible=!pro);
- for(const k in items) (pro?holder:head).add(items[k]);
-}
-function play(name){
- const next=acts[name]; if(!next||next===cur) return;
- next.reset().fadeIn(.25).play(); cur?.fadeOut(.25); cur=next;
-}
-async function loadHero(){
- try{
-  const {GLTFLoader}=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js');
-  const gltf=await new GLTFLoader().loadAsync('https://raw.githubusercontent.com/mrdoob/three.js/r160/examples/models/gltf/RobotExpressive/RobotExpressive.glb');
-  hero=gltf.scene; hero.scale.setScalar(.6); hero.position.y=-1.03; R.add(hero);
-  hero.traverse(o=>{
-   if(o.name==='Head'&&o.isBone) neck=o;
-   if(!o.isMesh) return;
-   o.frustumCulled=false;
-   const n=o.material.name;
-   if(n==='Main') o.material=white; else if(n==='Black') o.material=darkM;
-   if(o.morphTargetDictionary) faces.push(o);
-  });
-  neck=neck||hero.getObjectByName('Head');
-  mixer=new THREE.AnimationMixer(hero);
-  for(const c of gltf.animations){
-   const a=mixer.clipAction(c); acts[c.name]=a;
-   if(['Sitting','Death','Jump'].includes(c.name)){a.setLoop(THREE.LoopOnce);a.clampWhenFinished=true}
-  }
-  play('Idle'); usePro(true);
- }catch(e){$('mic').textContent='New character did not load: '+e.message}
-}
-loadHero();
-function animate(t,dt){
- if(!pro) return;
- const m=bot.mood;
- play(m==='sleep'?'Death':t<bot.dance?'Dance':t-bot.jump<700?'Jump':bot.pose==='walk'?'Walking':bot.pose==='sit'?'Sitting':
-  t<waveEnd?'Wave':bot.fly&&t-bot.fly<6000?'Running':m==='angry'?'Punch':m==='happy'?'ThumbsUp':'Idle');
- mixer.update(dt/1000);
- for(const o of faces) for(const [name,on] of [['Angry',m==='angry'],['Sad',m==='sad'],['Surprised',m==='curious'||t<bot.tap]]){
-  const i=o.morphTargetDictionary[name];
-  if(i!==undefined) o.morphTargetInfluences[i]+=((on?1:0)-o.morphTargetInfluences[i])*.15;
- }
- // الإكسسوارات بتلحق الراس
- if(neck){root.updateMatrixWorld(true); neck.getWorldPosition(holder.position); R.worldToLocal(holder.position); holder.position.y+=.45; holder.scale.setScalar(.68)}
-}
 function pose(t,r){
  const dt=Math.min(50,t-lastPose); lastPose=t;
  const lie=bot.mood==='sleep', walk=!lie&&bot.pose==='walk', sit=!lie&&bot.pose==='sit';
  let px=0, py=0, rz=0, yaw=0;
  if(walk){walkAt+=dt; const a=walkAt/1300; px=Math.sin(a)*.95; yaw=Math.max(-1,Math.min(1,Math.cos(a)*3))*1.05-.3; py=Math.abs(Math.sin(t/120))*.07; rz=Math.sin(t/120)*.05}
- if(sit&&!pro) py=-.42;
- if(lie&&!pro){px=.45; py=-.4; rz=1.42}
- animate(t,dt);
+ if(sit) py=-.42;
+ if(lie){px=.45; py=-.4; rz=1.42}
  R.position.x+=(px-R.position.x)*(walk?1:.1); R.position.y+=(py-R.position.y)*(walk?1:.1);
  R.rotation.z+=(rz-R.rotation.z)*.12; R.rotation.y+=(yaw-R.rotation.y)*.15;
  for(const l of legs){
