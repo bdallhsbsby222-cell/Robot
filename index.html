@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Little Robot v23</title>
+<link rel="manifest" href="manifest.json">
+<title>Little Robot v24</title>
 <style>
 :root{--night:#04101f;--holo:#6ee6ff;--deep:#0f6dff;--text:#eafaff}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--text);font-family:system-ui,sans-serif}
@@ -27,9 +28,9 @@ button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;backg
 <canvas id="c"></canvas>
 <div id="keybox"><p>Paste your Gemini API key</p><input id="keyin" type="password" autocomplete="off" placeholder="API key"><div><button id="keysave">Save</button><button id="keydel">Delete</button><button id="keyx">Close</button></div></div>
 <div id="mic"></div>
-<div id="say">v23 English. Tap Start and allow camera and mic</div>
+<div id="say">v24 English. Tap Start and allow camera and mic</div>
 <div id="pw"><button data-c="fire">Fire</button><button data-c="bolt">Bolt</button><button data-c="ice">Ice</button><button data-c="fly">Fly</button><button data-c="portal">Portal</button><button data-c="giant">Giant</button><button data-c="dragon">Dragon</button><button data-c="army">Army</button><button data-c="explode">Break</button><button data-c="assemble">Join</button></div>
-<div id="bar"><button id="go">Start v23</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
+<div id="bar"><button id="go">Start v24</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=document.createElement('video');
@@ -280,7 +281,7 @@ async function loadTracker(){
 }
 $('go').onclick=async()=>{
  if(started) return; started=true; $('go').textContent='Loading...'; actx=actx||new AudioContext(); reply('Hello, I am ready');
- try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v23'; $('say').textContent='Show your palm to the camera'}
+ try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v24'; $('say').textContent='Show your palm to the camera'}
  catch(e){started=false; $('go').textContent='Try again'; $('say').textContent='Failed: '+e.message}
 };
 document.querySelectorAll('#pw button').forEach(b=>b.onclick=()=>{actx=actx||new AudioContext();run(b.dataset.c);if(!(hand&&bot.show))$('say').textContent='Show your palm first'});
