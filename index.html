@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.json">
-<title>Little Robot v26</title>
+<title>Little Robot v27</title>
 <style>
 :root{--night:#04101f;--holo:#6ee6ff;--deep:#0f6dff;--text:#eafaff}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--text);font-family:system-ui,sans-serif}
@@ -28,9 +28,9 @@ button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;backg
 <canvas id="c"></canvas>
 <div id="keybox"><p>Paste your Gemini API key</p><input id="keyin" type="password" autocomplete="off" placeholder="API key"><div><button id="keysave">Save</button><button id="keydel">Delete</button><button id="keyx">Close</button></div></div>
 <div id="mic"></div>
-<div id="say">v26 English. Tap Start and allow camera and mic</div>
+<div id="say">v27 English. Tap Start and allow camera and mic</div>
 <div id="pw"><button data-c="fire">Fire</button><button data-c="bolt">Bolt</button><button data-c="ice">Ice</button><button data-c="fly">Fly</button><button data-c="portal">Portal</button><button data-c="giant">Giant</button><button data-c="dragon">Dragon</button><button data-c="army">Army</button><button data-c="explode">Break</button><button data-c="assemble">Join</button></div>
-<div id="bar"><button id="go">Start v26</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
+<div id="bar"><button id="go">Start v27</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=document.createElement('video');
@@ -282,7 +282,7 @@ async function loadTracker(){
 }
 $('go').onclick=async()=>{
  if(started) return; started=true; $('go').textContent='Loading...'; actx=actx||new AudioContext(); reply('Hello, I am ready');
- try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v26'; $('say').textContent='Show your palm to the camera'}
+ try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v27'; $('say').textContent='Show your palm to the camera'}
  catch(e){started=false; $('go').textContent='Try again'; $('say').textContent='Failed: '+e.message}
 };
 document.querySelectorAll('#pw button').forEach(b=>b.onclick=()=>{actx=actx||new AudioContext();run(b.dataset.c);if(!(hand&&bot.show))$('say').textContent='Show your palm first'});
@@ -310,7 +310,7 @@ function feed(){life.food=clamp(life.food+30); setMood('happy',3000); sfx('ice')
 setInterval(tick,5000); tick();
 
 // ---- المحادثة الحية (Gemini Live)
-let ws=null, mic=null, proc=null, inCtx=null, playAt=0, playing=[], camTimer=0, heard='', said='';
+let handle=null, tries=0, retry=0, ws=null, mic=null, proc=null, inCtx=null, playAt=0, playing=[], camTimer=0, heard='', said='';
 const send=o=>{if(ws?.readyState===1) ws.send(JSON.stringify(o))};
 const b64=u=>{let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)};
 function hush(){playing.forEach(n=>{try{n.stop()}catch{}}); playing=[]; playAt=0; speaking=false}
@@ -333,12 +333,17 @@ Things you remember about the user: ${life.facts.join('; ')||'nothing yet'}.
 Call do_action to move or transform, remember when the user tells you something worth keeping, forget_all if they ask you to forget, feed when they give you food.`}]},
   tools:[{functionDeclarations:[fn('do_action','Make the robot do something','action',{type:'STRING',enum:[...ACTIONS,'happy','sad','angry','big','small','normal','hello','back','red','green','blue','pink','gold','purple','rainbow']}),
    fn('remember','Save a fact about the user','fact',{type:'STRING'}),fn('forget_all','Erase all saved facts'),fn('feed','The user feeds the robot')]}],
-  inputAudioTranscription:{},outputAudioTranscription:{},contextWindowCompression:{slidingWindow:{}}}};
+  inputAudioTranscription:{},outputAudioTranscription:{},contextWindowCompression:{slidingWindow:{}},sessionResumption:handle?{handle}:{}}};
 }
 function stopLive(msg){
- const w=ws; ws=null; w?.close(); clearInterval(camTimer); hush();
+ clearTimeout(retry); const w=ws; ws=null; w?.close(); clearInterval(camTimer); hush();
  proc?.disconnect(); inCtx?.close(); mic?.getTracks().forEach(t=>t.stop()); proc=inCtx=mic=null;
  live=false; $('live').textContent='Talk live'; if(msg) status(msg);
+}
+// إعادة الاتصال مع تكملة نفس الحديث
+function reconnect(){
+ stopLive(); live=true; $('live').textContent='Stop live'; status('Reconnecting...');
+ retry=setTimeout(startLive,800);
 }
 async function startLive(){
  if(!load('key')) return keybox(true);
@@ -350,11 +355,18 @@ async function startLive(){
  }catch(e){return stopLive('Mic error: '+e.message)}
  const sock=ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(load('key')));
  sock.onopen=()=>send(setup());
- sock.onclose=e=>{if(ws===sock) stopLive(`Live stopped ${e.code} ${e.reason}`.slice(0,150))};
+ sock.onclose=e=>{
+  if(ws!==sock) return;
+  if(++tries>3) return stopLive(`Live stopped ${e.code} ${e.reason}`.slice(0,150));
+  if(tries>1) handle=null; // إذا ما قبل يكمل، منبلش جلسة جديدة
+  reconnect();
+ };
  sock.onmessage=async e=>{
   const m=JSON.parse(typeof e.data==='string'?e.data:await e.data.text());
   if(ws!==sock) return;
+  if(m.sessionResumptionUpdate?.resumable) handle=m.sessionResumptionUpdate.newHandle;
   if(m.setupComplete){
+   tries=0;
    status('🟢 Live: talk now'); inCtx.createMediaStreamSource(mic).connect(proc); proc.connect(inCtx.destination);
    proc.onaudioprocess=a=>{const f=a.inputBuffer.getChannelData(0), p=new Int16Array(f.length);
     for(let i=0;i<f.length;i++) p[i]=Math.max(-1,Math.min(1,f[i]))*32767;
@@ -377,11 +389,11 @@ async function startLive(){
    if(f.name==='feed') feed();
    return {id:f.id,name:f.name,response:{result:'done'}};
   })}});
-  if(m.goAway){stopLive(); startLive()}
+  if(m.goAway) reconnect();
  };
 }
 const btn=document.createElement('button'); btn.id='live'; btn.textContent='Talk live'; $('bar').appendChild(btn);
-btn.onclick=async()=>{if(live) return stopLive('Live off'); if(!started) await $('go').onclick(); startLive()};
+btn.onclick=async()=>{if(live) return stopLive('Live off'); handle=null; tries=0; if(!started) await $('go').onclick(); startLive()};
 
 const keybox=show=>$('keybox').style.display=show?'block':'none';
 $('keyb').onclick=()=>{$('keyin').value='';keybox(true)};
