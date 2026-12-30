@@ -3,37 +3,52 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Little Robot v8</title>
+<link rel="manifest" href="manifest.json">
+<title>Little Robot v24</title>
 <style>
 :root{--night:#04101f;--holo:#6ee6ff;--deep:#0f6dff;--text:#eafaff}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--text);font-family:system-ui,sans-serif}
 canvas{position:fixed;inset:0;width:100%;height:100%}
-#say{position:fixed;inset:auto 12px calc(76px + env(safe-area-inset-bottom));text-align:center;font-size:18px;text-shadow:0 1px 4px #000}
+#say{position:fixed;inset:auto 12px calc(84px + env(safe-area-inset-bottom));text-align:center;font-size:18px;text-shadow:0 1px 4px #000}
 #bar{position:fixed;inset:auto 12px calc(14px + env(safe-area-inset-bottom));display:flex;gap:10px}
 #mic{position:fixed;inset:calc(10px + env(safe-area-inset-top)) 12px auto;text-align:center;text-shadow:0 1px 4px #000}
 button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;background:#04101fcc;color:var(--text);font:inherit;font-size:17px}
 #go{background:var(--deep)}
+#bar button{padding:14px 4px;font-size:15px;white-space:nowrap}
+#mic{overflow-wrap:anywhere}
+#keybox{display:none;position:fixed;inset:25% 16px auto;z-index:10;padding:16px;border:2px solid var(--holo);border-radius:20px;background:#04101ff2;text-align:center}
+#keybox input{box-sizing:border-box;width:100%;padding:12px;margin-bottom:12px;font-size:16px}
+#keybox div{display:flex;gap:8px}
+#holo{pointer-events:none;z-index:3}
+#pw{position:fixed;inset:auto 12px calc(76px + env(safe-area-inset-bottom));display:none;grid-template-columns:repeat(5,1fr);gap:6px}
+#pw button{padding:9px 0;font-size:15px}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="keybox"><p>Paste your Gemini API key</p><input id="keyin" type="password" autocomplete="off" placeholder="API key"><div><button id="keysave">Save</button><button id="keydel">Delete</button><button id="keyx">Close</button></div></div>
 <div id="mic"></div>
-<div id="say">v8 English. Tap Start and allow camera and mic</div>
-<div id="bar"><button id="go">Start v8</button><button id="flip">Flip camera</button></div>
+<div id="say">v24 English. Tap Start and allow camera and mic</div>
+<div id="pw"><button data-c="fire">Fire</button><button data-c="bolt">Bolt</button><button data-c="ice">Ice</button><button data-c="fly">Fly</button><button data-c="portal">Portal</button><button data-c="giant">Giant</button><button data-c="dragon">Dragon</button><button data-c="army">Army</button><button data-c="explode">Break</button><button data-c="assemble">Join</button></div>
+<div id="bar"><button id="go">Start v24</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=document.createElement('video');
 video.playsInline=true; video.muted=true;
 const COLORS={blue:200,red:355,green:120,purple:275,pink:320,gold:42};
-const bot={x:0,y:0,vx:0,vy:0,shape:'robot',hue:200,rainbow:false,scale:1,now:1,jump:0,dance:0,fly:0,born:-1e9,power:null,mood:'normal',show:0};
-let tracker=null, facing='user', hand=null, seen=0, speaking=false, started=false, quiet=0;
+const bot={x:0,y:0,vx:0,vy:0,shape:'robot',hue:250,tinted:false,rainbow:false,scale:1,now:1,jump:0,dance:0,giant:0,g:0,pose:'stand',wear:{},tap:0,pet:0,tickle:0,up:0,army:false,apart:0,ap:0,fly:0,born:-1e9,power:null,mood:'normal',show:0};
+let moodEnd=0, lastTalk=0, lastHand=0, waveEnd=0, detector=null, loadingEyes=null, found=null, vis=null;
+function setMood(m,ms=6000){bot.mood=m; moodEnd=m==='sleep'?Infinity:performance.now()+ms}
+let ear=null, tracker=null, facing='user', hand=null, seen=0, speaking=false, started=false, quiet=0;
 
 // الأوامر بالإنكليزي
 const WORDS={ball:'ball circle',rect:'rectangle square box',tri:'triangle pyramid',robot:'robot',
  jump:'jump',dance:'dance dancing',big:'big bigger large',small:'small smaller little',normal:'normal reset',
  happy:'happy smile laugh',sad:'sad cry',angry:'angry mad',sleep:'sleep',
  red:'red',green:'green',purple:'purple',pink:'pink',gold:'gold golden yellow',blue:'blue',rainbow:'rainbow',hello:'hello hi hey',
- fire:'fire flame burn',bolt:'lightning thunder electric',ice:'ice freeze snow frozen',fly:'fly flying flight',back:'back return',portal:'portal appear'};
+ fire:'fire flame burn',bolt:'lightning thunder electric',ice:'ice freeze snow frozen',fly:'fly flying flight',back:'back return',portal:'portal appear',
+ giant:'giant huge',dragon:'dragon',army:'army clone clones soldiers',explode:'explode break scatter',assemble:'assemble gather together',
+ walk:'walk walking',sit:'sit sitting',stand:'stand stop',glasses:'glasses sunglasses',hat:'hat cap',headphones:'headphones headset',crown:'crown',off:'remove off naked'};
 const MAP={}; for(const [c,w] of Object.entries(WORDS)) w.split(' ').forEach(x=>MAP[x]=c);
 const clean=t=>t.toLowerCase().replace(/what's/g,'what is').replace(/who's/g,'who is').replace(/don't/g,'dont').replace(/[^a-z\s]/g,' ').replace(/\s+/g,' ').trim();
 function parse(text){
@@ -47,21 +62,31 @@ function parse(text){
 }
 function run(c){
  const now=performance.now();
+ if(['walk','sit','stand'].includes(c)){bot.pose=c;bot.shape='robot';setMood('happy',2000);sfx('beep');return}
+ if(['glasses','hat','headphones','crown'].includes(c)){bot.wear[c]=true;if(c==='hat')delete bot.wear.crown;if(c==='crown')delete bot.wear.hat;bot.shape='robot';setMood('happy',2000);sfx('ice');return}
+ if(c==='off'){bot.wear={};sfx('beep');return}
+ if(c==='sleep'||c==='jump'||c==='dance'||c==='normal'){bot.pose='stand'} if(c==='normal')bot.wear={};
  if(c==='fire'||c==='bolt'||c==='ice'){bot.power={type:c,end:now+3500};sfx(c);return}
  if(c==='fly'){bot.fly=now;sfx('fly');return}
  if(c==='back'){bot.fly=0;return}
  if(c==='portal'){bot.born=now;sfx('portal');return}
+ if(c==='giant'){bot.giant=now+8000;sfx('giant');return}
+ if(c==='army'){bot.army=true;sfx('portal');return}
+ if(c==='explode'){bot.apart=now+6000;sfx('bolt');return}
+ if(c==='assemble'){bot.apart=0;sfx('ice');return}
+ if(c==='dragon'){bot.shape='dragon';sfx('giant');return}
+ if(c==='normal'){bot.giant=0;bot.army=false;bot.apart=0}
  sfx('beep');
  if(['ball','rect','tri','robot'].includes(c)) bot.shape=c;
- else if(c in COLORS){bot.hue=COLORS[c];bot.rainbow=false}
+ else if(c in COLORS){bot.hue=COLORS[c];bot.tinted=true;bot.rainbow=false}
  else if(c==='rainbow') bot.rainbow=true;
  else if(c==='big') bot.scale=1.5;
  else if(c==='small') bot.scale=.65;
  else if(c==='jump') bot.jump=performance.now();
  else if(c==='dance'){bot.dance=performance.now()+3000;bot.shape='robot'}
- else if(c==='normal') Object.assign(bot,{shape:'robot',hue:200,rainbow:false,scale:1,mood:'normal'});
- else if(c==='hello') reply('Hello! Nice to see you');
- else bot.mood=c;
+ else if(c==='normal') Object.assign(bot,{shape:'robot',hue:250,tinted:false,rainbow:false,scale:1}), setMood('normal');
+ else if(c==='hello') waveEnd=performance.now()+2500, setMood('happy',3000), reply('Hello! Nice to see you');
+ else setMood(c);
 }
 // ---- الأصوات المؤثرة
 let actx=null;
@@ -86,6 +111,7 @@ function sfx(k){
  else if(k==='ice'){for(let i=0;i<8;i++)tone(1400+i*220,2400+i*200,.35,'triangle',.08,i*.09)}
  else if(k==='fly'){tone(200,900,1.2,'sine',.15);noise(1.2,900,.3)}
  else if(k==='portal'){tone(120,1200,.9,'sawtooth',.08);tone(1200,500,.6,'sine',.12,.5)}
+ else if(k==='giant'){tone(160,35,1.4,'sawtooth',.2);noise(1.2,120,.9)}
  else tone(700,1100,.1);
 }
 function reply(t){
@@ -93,13 +119,71 @@ function reply(t){
  if(!window.speechSynthesis) return;
  speechSynthesis.cancel(); clearTimeout(quiet);
  const u=new SpeechSynthesisUtterance(t); u.lang='en-US'; u.pitch=1.5;
- speaking=true; const done=()=>{speaking=false;clearTimeout(quiet)};
+ speaking=true; ear?.abort(); const done=()=>{speaking=false;clearTimeout(quiet)};
  u.onend=u.onerror=done; quiet=setTimeout(done,2500+t.length*110); speechSynthesis.speak(u);
 }
-const ASK=/^(what|who|how|where|when|why|tell|say|my name|thank|i love|good|calculate)\b/;
+const ASK=/^(what|who|how|where|when|why|tell|say|can|could|do|does|is|are|explain|my name|thank|i love|good|calculate)\b/;
 const pick=a=>a[Math.random()*a.length|0];
 const save=(k,v)=>{try{localStorage.setItem(k,v)}catch{}}, load=k=>{try{return localStorage.getItem(k)}catch{return null}};
+// ---- الذكاء الاصطناعي (Gemini)
+// الأسئلة العادية: الأسرع أولاً. وإذا بلّشت بكلمة think: الأقوى أولاً
+const FAST=['gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-3.8-flash','gemini-4-hydrogen'];
+const SMART=['gemini-helium','gemini-4-hydrogen','gemini-3.8-flash','gemini-3.5-flash-lite'];
+const skip={}; // نماذج فشلت من شوي، منتجاوزها
+const ACTIONS=['fire','bolt','ice','fly','portal','giant','army','explode','assemble','dragon','robot','ball','jump','dance','walk','sit','stand','sleep','glasses','hat','headphones','crown','off'];
+const VISION=/\b(this|that|these|see|look|looking|holding|wearing|read|colou?r|hand|front of)\b/;
+let history=[], busy=false;
+function snapshot(){
+ if(!video.videoWidth) return null;
+ const k=Math.min(1,512/Math.max(video.videoWidth,video.videoHeight)), c=document.createElement('canvas');
+ c.width=video.videoWidth*k; c.height=video.videoHeight*k; c.getContext('2d').drawImage(video,0,0,c.width,c.height);
+ return c.toDataURL('image/jpeg',.7).split(',')[1];
+}
+async function ai(text){
+ if(busy) return; busy=true; lastTalk=performance.now();
+ setMood('curious',30000); sfx('beep'); $('say').textContent='Thinking...';
+ const parts=[{text}], img=VISION.test(clean(text))&&snapshot();
+ if(img) parts.push({inlineData:{mimeType:'image/jpeg',data:img}});
+ const body={
+  systemInstruction:{parts:[{text:`You are a tiny friendly glossy white robot standing on the user's hand. You hear them through speech recognition, so guess the meaning when words are slightly wrong. Answer in simple English, at most 2 short sentences, no markdown, no emojis. Now: ${new Date().toString()}. Reply as JSON: {"reply": string, "mood": "normal"|"happy"|"sad"|"angry"|"curious", "action": "none"|${ACTIONS.map(a=>`"${a}"`).join('|')}}. Use an action only when the user asks you to do it.`}]},
+  contents:[...history,{role:'user',parts}],
+  generationConfig:{responseMimeType:'application/json',thinkingConfig:{thinkingLevel:'low'}}
+ };
+ let error='The AI is busy. Try again later';
+ const smart=/^think\b/.test(clean(text)), start=Date.now(), limit=smart?40000:20000;
+ const dots=setInterval(()=>{const n=(Date.now()-start)/1000|0; if(/^Thinking/.test($('say').textContent)) $('say').textContent=`Thinking... ${n}s`},1000);
+ for(const model of (smart?SMART:FAST)){
+  const left=limit-(Date.now()-start);
+  if(left<1500) break;
+  if(skip[model]>Date.now()) continue;
+  const stop=new AbortController(), timer=setTimeout(()=>stop.abort(),Math.min(left,smart?18000:9000));
+  try{
+   const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+    {method:'POST',signal:stop.signal,headers:{'Content-Type':'application/json','x-goog-api-key':load('key')},body:JSON.stringify(body)});
+   const data=await res.json();
+   if(!res.ok){
+    const why=data.error?.message||'';
+    $('mic').textContent=`${res.status} ${model}: ${why.slice(0,120)}`;
+    if(res.status===401||/api key not valid|api_key_invalid|reported as leaked|api key expired/i.test(why)){error='Your AI key is not valid. Copy it again';break}
+    if(res.status===403) error='Google refused the request. Check the message at the top';
+    if(/location/i.test(why)){error='The AI is not available from this location';break}
+    skip[model]=Date.now()+(res.status===429?60000:res.status===404||res.status===403?600000:0);
+    continue;
+   }
+   const raw=(data.candidates?.[0]?.content?.parts||[]).filter(x=>!x.thought).map(x=>x.text||'').join('');
+   if(!raw) continue;
+   let out; try{out=JSON.parse(raw.replace(/```json|```/g,''))}catch{out={reply:raw}}
+   history.push({role:'user',parts:[{text}]},{role:'model',parts:[{text:raw}]}); history=history.slice(-12);
+   if(ACTIONS.includes(out.action)) run(out.action);
+   setMood(out.mood||'normal'); status('🤖 '+model);
+   busy=false; clearInterval(dots); return reply(String(out.reply||'Okay').slice(0,300));
+  }catch(e){error='The internet is too slow. Ask me again'; skip[model]=Date.now()+30000}
+  finally{clearTimeout(timer)}
+ }
+ busy=false; clearInterval(dots); setMood('sad',4000); reply(error);
+}
 async function answer(text){
+ if(load('key')) return ai(text);
  const q=clean(text), has=r=>r.test(q), name=load('name');
  const m=text.toLowerCase().match(/(\d+(?:\.\d+)?)\s*(\+|plus|-|minus|\*|×|x|times|multiplied by|\/|÷|divided by|over)\s*(\d+(?:\.\d+)?)/);
  if(m){
@@ -116,9 +200,9 @@ async function answer(text){
  if(has(/joke/)) return reply(pick(['Why did the robot go to the doctor? It had a virus','Why was the computer cold? It left its Windows open']));
  if(has(/story/)) return reply('A little robot was afraid of the dark. One night the power went out, and he found out that he was glowing. He was never afraid again');
  if(has(/thank/)) return reply('You are welcome');
- if(has(/i love you/)){bot.mood='happy';return reply('That is very kind of you')}
+ if(has(/i love you/)){setMood('happy');return reply('That is very kind of you')}
  if(has(/good morning/)) return reply('Good morning');
- if(has(/good night/)){bot.mood='sleep';return reply('Good night')}
+ if(has(/good night/)){setMood('sleep');return reply('Good night')}
  const topic=q.match(/^(?:who is|who was|what is|what are|tell me about) (?:a |an |the )?(.+)/);
  if(!topic) return reply('I do not know that yet');
  reply('Let me check');
@@ -133,18 +217,22 @@ function status(t){$('mic').textContent=t}
 function listen(){
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!SR){status('🎤 No voice support here. Open in Chrome');return}
- const rec=new SR(); rec.lang='en-US'; rec.continuous=false; rec.interimResults=true;
+ const rec=new SR(); ear=rec; rec.lang='en-US'; rec.continuous=false; rec.interimResults=true;
  let done=new Set(), stop=false, wait=300;
- rec.onstart=()=>{done=new Set();status('🎤 Listening in English')};
+ rec.onstart=()=>{done=new Set(); if(!/^\d{3} /.test($('mic').textContent)) status('🎤 Listening in English')};
  rec.onresult=e=>{
   if(speaking) return;
   const t=Array.from(e.results,x=>x[0].transcript).join(' ');
-  $('say').textContent='Heard: '+t; wait=300;
+  $('say').textContent='Heard: '+t; wait=300; lastTalk=performance.now();
+  if(bot.mood==='sleep'&&!/sleep|good night/i.test(t)){setMood('happy',2500);sfx('beep')}
   const q=clean(t), final=e.results[e.results.length-1].isFinal;
+  if(SEE.test(q)){ if(e.results[e.results.length-1].isFinal) load('key')?ai(t):look(); return }
+  if(/\bwave\b/.test(q)) waveEnd=performance.now()+2500;
   if(ASK.test(q)){ if(final) answer(t); return }        // سؤال: ما منعتبره أمر
   const found=parse(t);
   found.forEach(c=>{if(!done.has(c)){done.add(c);run(c)}});
-  if(final&&!found.length&&/joke|story|time|name|[0-9]/.test(clean(t)+t)) answer(t);
+  if(found.length) $('say').textContent+=' ✓ '+found.join(', ');
+  if(final&&!found.length&&(load('key')?q.includes(' '):/joke|story|time|name|[0-9]/.test(clean(t)+t))) answer(t);
  };
  rec.onerror=e=>{
   if(e.error==='no-speech'||e.error==='aborted') return;
@@ -152,81 +240,178 @@ function listen(){
   if(['not-allowed','service-not-allowed','language-not-supported'].includes(e.error)) stop=true;
  };
  rec.onend=()=>{if(!stop) setTimeout(go,wait)};
- const go=()=>{try{rec.start()}catch(e){status('🎤 '+e.message)}};
+ const go=()=>{if(speaking) return setTimeout(go,300); try{rec.start()}catch(e){status('🎤 '+e.message)}};
  go();
 }
 async function camera(){
  video.srcObject?.getTracks().forEach(t=>t.stop());
- video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720}}});
+ video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}}});
  await video.play();
+ const cam1=video.srcObject.getVideoTracks()[0];
+ if(cam1.getCapabilities?.().focusMode?.includes('continuous')) cam1.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
+}
+const SEE=/what is (this|that|in my hand)|what (do|can) you see|can you see|look at (this|that|me)/;
+async function loadEyes(){
+ const make=delegate=>vis.v.ObjectDetector.createFromOptions(vis.files,{runningMode:'IMAGE',scoreThreshold:.3,maxResults:5,baseOptions:{delegate,
+  modelAssetPath:'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite'}});
+ detector=await make('GPU').catch(()=>make('CPU'));
+}
+async function look(){
+ if(!vis||!video.videoWidth) return reply('My eyes are not ready yet');
+ setMood('curious',7000); sfx('beep'); $('say').textContent='Scanning...';
+ try{
+  if(!detector){loadingEyes=loadingEyes||loadEyes(); await loadingEyes}
+  const all=detector.detect(video).detections;
+  // الأشخاص بآخر الأولوية لأن إيدك بتنحسب شخص
+  const d=all.find(x=>x.categories[0].categoryName!=='person')||all[0];
+  if(!d){setMood('sad',4000);return reply('I am not sure. Bring it closer, or flip the camera')}
+  const name=d.categories[0].categoryName, sure=Math.round(d.categories[0].score*100);
+  found={name,sure,box:d.boundingBox,end:performance.now()+5000};
+  reply(name==='person'?'I see a person. Hello there!':`I think this is ${/^[aeiou]/.test(name)?'an':'a'} ${name}. ${sure} percent sure`);
+ }catch(e){loadingEyes=null; reply('I could not open my eyes. Check your internet')}
 }
 async function loadTracker(){
  const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
  const v=await import(base+'/vision_bundle.mjs');
  const files=await v.FilesetResolver.forVisionTasks(base+'/wasm');
- const make=delegate=>v.HandLandmarker.createFromOptions(files,{runningMode:'VIDEO',numHands:1,baseOptions:{delegate,
+ const make=delegate=>v.HandLandmarker.createFromOptions(files,{runningMode:'VIDEO',numHands:2,baseOptions:{delegate,
   modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'}});
  tracker=await make('GPU').catch(()=>make('CPU'));
+ vis={v,files};
 }
 $('go').onclick=async()=>{
  if(started) return; started=true; $('go').textContent='Loading...'; actx=actx||new AudioContext(); reply('Hello, I am ready');
- try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v8'; $('say').textContent='Show your palm to the camera'}
+ try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v24'; $('say').textContent='Show your palm to the camera'}
  catch(e){started=false; $('go').textContent='Try again'; $('say').textContent='Failed: '+e.message}
 };
+document.querySelectorAll('#pw button').forEach(b=>b.onclick=()=>{actx=actx||new AudioContext();run(b.dataset.c);if(!(hand&&bot.show))$('say').textContent='Show your palm first'});
+addEventListener('error',e=>$('mic').textContent='Error: '+e.message+' (line '+e.lineno+')');
+const keybox=show=>$('keybox').style.display=show?'block':'none';
+$('keyb').onclick=()=>{$('keyin').value='';keybox(true)};
+$('keyx').onclick=()=>keybox(false);
+$('keysave').onclick=()=>{const k=$('keyin').value.trim(); if(!k) return; save('key',k); keybox(false); actx=actx||new AudioContext(); reply(load('key')===k?'My AI brain is ready':'I could not save the key')};
+$('keydel').onclick=()=>{save('key',''); history=[]; keybox(false); $('say').textContent='AI key deleted'};
 $('flip').onclick=async()=>{facing=facing==='user'?'environment':'user'; if(started) await camera().catch(e=>$('say').textContent=e.message)};
 
 // الرسم
 // ---- الروبوت الهولوغرامي 3D
 const layer=document.createElement('canvas'); cv.after(layer);
-const ren=new THREE.WebGLRenderer({canvas:layer,alpha:true,antialias:true});
+const ren=new THREE.WebGLRenderer({canvas:layer,alpha:true,antialias:false,powerPreference:'high-performance'});
 const scene=new THREE.Scene(), cam=new THREE.OrthographicCamera(0,1,1,0,-3000,3000);
-const uni={color:{value:new THREE.Color()},time:{value:0},alpha:{value:1}};
-const holo=new THREE.ShaderMaterial({uniforms:uni,transparent:true,depthWrite:false,
- vertexShader:`varying vec3 n; void main(){n=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
- fragmentShader:`uniform vec3 color;uniform float time,alpha;varying vec3 n;
- void main(){float f=pow(1.-abs(normalize(n).z),1.6);
-  float scan=.72+.28*step(.45,fract(gl_FragCoord.y/7.-time*1.5));
-  gl_FragColor=vec4(mix(color,vec3(.85,1.,1.),f*.8),clamp((.2+f*.85)*scan,0.,1.)*alpha);}`});
+const uni={cA:{value:new THREE.Color(0x3fe0ff)},cB:{value:new THREE.Color(0x9a6bff)},alpha:{value:1}};
+ren.setClearColor(0x000000,0);
+// ---- إضاءة استوديو حتى يطلع لامع
+{const env=new THREE.Scene(); env.background=new THREE.Color(0x777a88);
+ const lamp=(w,h,i,x,y,z)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(i,i,i),side:THREE.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);env.add(m)};
+ lamp(5,5,5,-4,5,5); lamp(2,7,2.5,6,1,2); lamp(9,3,1.8,0,7,-1); lamp(2,6,3,-5,0,-4); lamp(10,3,.9,0,-6,2);
+ const pm=new THREE.PMREMGenerator(ren); scene.environment=pm.fromScene(env,.03).texture; pm.dispose()}
+scene.add(new THREE.HemisphereLight(0xffffff,0x9c98bd,.9));
+const key=new THREE.DirectionalLight(0xffffff,1.1); key.position.set(-.6,.9,1); scene.add(key);
+const hemi=scene.children.find(o=>o.isHemisphereLight);
+const rim=new THREE.DirectionalLight(0xb9c4ff,1.2); rim.position.set(1,.2,-.5); scene.add(rim);
+const white=new THREE.MeshStandardMaterial({color:0xf2efec,roughness:.2,metalness:0,envMapIntensity:.55,side:THREE.DoubleSide});
+const darkM=new THREE.MeshStandardMaterial({color:0x030308,roughness:.12,metalness:.1,envMapIntensity:.45});
+// ضو متدرّج من السماوي للبنفسجي
+const neonM=new THREE.ShaderMaterial({uniforms:uni,side:THREE.DoubleSide,transparent:true,
+ vertexShader:`varying vec2 v; void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ fragmentShader:`uniform vec3 cA,cB;uniform float alpha;varying vec2 v;
+ void main(){float k=.5-.5*cos(v.x*6.2832);vec3 c=mix(cA,cB,k);
+  gl_FragColor=vec4(mix(c,vec3(1.),.22),alpha);
+  #include <colorspace_fragment>
+ }`});
 const glowMat=(o,c)=>new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:o,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
-const lineM=glowMat(.5), beamM=glowMat(.09), ringM=glowMat(.8), eyeM=glowMat(1,0xeaffff), darkM=new THREE.MeshBasicMaterial({color:0x011a33,transparent:true,opacity:.75});
+const ringM=neonM, eyeM=neonM;
 function add(parent,geo,mat,x=0,y=0,z=0){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);parent.add(m);return m}
-function solid(parent,geo,x,y,z,edge=25){
- const m=add(parent,geo,holo,x,y,z);
- m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo,edge),lineM)); return m;
-}
-const ball=r=>new THREE.SphereGeometry(r,20,14), cap=(r,l)=>new THREE.CapsuleGeometry(r,l,4,12);
-const root=new THREE.Group(), body=new THREE.Group(), base=new THREE.Group(); scene.add(root); root.add(body,base);
+function solid(parent,geo,x,y,z){return add(parent,geo,white,x,y,z)}
+const ball=r=>new THREE.SphereGeometry(r,40,28), cap=(r,l)=>new THREE.CapsuleGeometry(r,l,8,24);
+const root=new THREE.Group(), body=new THREE.Group(); scene.add(root); root.add(body);
 const shapes={robot:new THREE.Group(),ball:new THREE.Group(),rect:new THREE.Group(),tri:new THREE.Group()};
 body.add(...Object.values(shapes));
 const R=shapes.robot, arms=[];
-solid(R,ball(.78),0,.5,0,12).scale.set(1.1,.85,.9);
-solid(R,cap(.36,.28),0,-.45,0,20);
+const V=(x,y,z=0)=>new THREE.Vector3(x,y,z);
+const sc=(o,x,y,z)=>{o.scale.set(x,y,z);return o};
+// ناعم: بروفيل بيلف حوالين المحور
+const smooth=pts=>new THREE.LatheGeometry(new THREE.SplineCurve(pts.map(q=>new THREE.Vector2(...q))).getPoints(32).map(p=>(p.x=Math.max(0,p.x),p)),40);
+// ---- الروبوت الأبيض اللامع
+const HX=.84, HY=.72, HZ=.74;
+const head=new THREE.Group(); head.position.y=1.02; head.rotation.z=-.13; R.add(head);
+sc(solid(head,ball(1),0,0,0),HX,HY,HZ);
+const surf=(x,y,k=1)=>V(x,y,HZ*k*Math.sqrt(Math.max(0,1-(x/(HX*k))**2-(y/(HY*k))**2)));
+function visor(cx,cy,a,b,k){const g3=new THREE.RingGeometry(.0005,1,72,16), p=g3.attributes.position, n=g3.attributes.normal;
+ for(let i=0;i<p.count;i++){const u=p.getX(i),w=p.getY(i), q=surf(cx+u*a,cy+w*b,k);
+  p.setXYZ(i,q.x,q.y,q.z); const m=V(q.x/HX**2,q.y/HY**2,q.z/HZ**2).normalize(); n.setXYZ(i,m.x,m.y,m.z)}
+ return g3}
+add(head,visor(.05,-.01,.62,.48,1.012),darkM);
+// إطار رفيع حوالين الشاشة
+const rimPts=Array.from({length:73},(_,i)=>{const a=i/72*Math.PI*2;return surf(.05+Math.cos(a)*.625,-.01+Math.sin(a)*.485,1.012)});
+add(head,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rimPts),144,.012,8,true),new THREE.MeshStandardMaterial({color:0x8d8aa0,roughness:.2,metalness:.6}));
+// العيون المقوّسة المبتسمة
+const robotEyes=[-1,1].map(s=>{
+ const ex=.05+s*.26, ey=-.02, c=surf(ex,ey,1.035), g2=new THREE.Group(); g2.position.copy(c); head.add(g2);
+ const pts=Array.from({length:21},(_,i)=>{const a=i/20*Math.PI;return surf(ex+Math.cos(a)*.13,ey-.04+Math.sin(a)*.12,1.035).sub(c)});
+ const geo=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),40,.038,12,false), uv=geo.attributes.uv;
+ for(let i=0;i<uv.count;i++) uv.setX(i,(1-uv.getX(i))*.5);
+ const arc=new THREE.Group(); g2.add(arc); add(arc,geo,eyeM);
+ for(const p of [pts[0],pts[20]]) add(arc,ball(.038),eyeM,p.x,p.y,p.z);
+ const bar=sc(add(g2,cap(.035,.18),eyeM),1,1,.5); bar.rotation.z=Math.PI/2;
+ const o=add(g2,new THREE.TorusGeometry(.085,.034,12,32),eyeM); o.visible=false;
+ return {s,m:g2,arc,bar,o}});
+const mouth=sc(add(head,cap(.022,.1),eyeM,.05,-.24,surf(.05,-.24,1.035).z),1,1,.4); mouth.rotation.z=Math.PI/2;
+// الأذنين
 for(const s of [-1,1]){
- solid(R,ball(.18),s*.88,.5,0);
- solid(R,cap(.14,.24),s*.24,-1,0);
- const a=new THREE.Group(); a.position.set(s*.46,-.25,0); R.add(a); arms.push(a);
- solid(a,cap(.11,.34),0,-.27,0); solid(a,ball(.15),0,-.58,0);
+ const ear=new THREE.Group(); ear.position.set(s*(HX-.04),-.04,0); ear.rotation.y=s*Math.PI/2; head.add(ear);
+ const d=add(ear,new THREE.CylinderGeometry(.27,.3,.12,48),white); d.rotation.x=Math.PI/2;
+ sc(add(ear,ball(.2),new THREE.MeshStandardMaterial({color:0xb9b2e8,roughness:.1,metalness:.5}),0,0,.05),1,1,.3);
+ add(ear,new THREE.TorusGeometry(.215,.028,12,64),neonM,0,0,.075);
+ add(ear,new THREE.TorusGeometry(.125,.014,8,48),neonM,0,0,.12);
 }
-add(R,new THREE.CylinderGeometry(.025,.025,.34),ringM,0,1.3,0);
-const tip=add(R,ball(.11),eyeM,0,1.52,0);
-const core=add(R,new THREE.OctahedronGeometry(.17),eyeM,0,-.4,.42);
-solid(shapes.ball,new THREE.IcosahedronGeometry(1,2),0,0,0,1);
-solid(shapes.rect,new THREE.BoxGeometry(1.6,1.35,1.2),0,0,0);
-solid(shapes.tri,new THREE.ConeGeometry(1.15,1.9,4),0,.1,0).rotation.y=Math.PI/4;
-// الوجه
+// الرقبة المضوّية
+add(R,new THREE.CylinderGeometry(.29,.34,.12,48),white,0,.33,0);
+add(R,new THREE.TorusGeometry(.33,.03,12,64),neonM,0,.355,0).rotation.x=Math.PI/2;
+// الجسم
+sc(add(R,smooth([[0,-.54],[.3,-.51],[.49,-.36],[.54,-.12],[.49,.13],[.38,.29],[.22,.37],[0,.39]]),white),1,1,.86);
+// الإيدين
+const armGeo=smooth([[0,-.7],[.13,-.66],[.19,-.52],[.18,-.32],[.14,-.1],[.11,.02],[0,.07]]);
+function arm(s,rz){const a=new THREE.Group(); a.position.set(s*.39,.15,.02); a.rotation.z=rz; R.add(a); arms.push(a);
+ add(a,armGeo,white); return a}
+arm(-1,-.62); arm(1,2.08);
+{const n=V(0,-.55,.83).normalize(), q=new THREE.Quaternion().setFromUnitVectors(V(0,0,1),n), p=V(0,-.54,.02).addScaledVector(n,.175);
+ for(const [r,w] of [[.105,.022],[.055,.012]]) add(arms[1],new THREE.TorusGeometry(r,w,10,48),neonM,p.x,p.y,p.z).quaternion.copy(q)}
+// الرجلين
+const legGeo=smooth([[0,-.95],[.18,-.945],[.232,-.88],[.235,-.7],[.23,-.5],[.2,-.36],[0,-.3]]);
+const legs=[-1,1].map(s=>{const g2=new THREE.Group(); g2.position.set(s*.29,-.4,0); R.add(g2);
+ add(g2,legGeo,white,0,.4,.02);
+ const slot=add(g2,cap(.033,.17),neonM,0,-.405,.252); slot.rotation.z=Math.PI/2; sc(slot,1,1,.5); return {s,g:g2}});
+// ---- الأغراض يلي بيلبسها
+const mat=(color,metalness=0,roughness=.3)=>new THREE.MeshStandardMaterial({color,metalness,roughness,side:THREE.DoubleSide});
+const gold=mat(0xffc54a,.9,.2), red=mat(0xe0374a), black=mat(0x15151f,.4,.2);
+const items={}; for(const k of ['glasses','hat','headphones','crown']){items[k]=new THREE.Group(); items[k].visible=false; head.add(items[k])}
+{const z=surf(.31,-.02,1).z+.1;
+ for(const s of [-1,1]){add(items.glasses,new THREE.TorusGeometry(.19,.024,12,48),gold,.05+s*.26,-.02,z);
+  add(items.glasses,new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(.05+s*.45,0,z),V(s*.74,.04,.48),V(s*.85,.02,.08)]),24,.018,8),gold)}
+ add(items.glasses,cap(.016,.13),gold,.05,0,z).rotation.z=Math.PI/2}
+sc(add(items.hat,new THREE.SphereGeometry(1,40,16,0,Math.PI*2,0,Math.PI/2),red,0,.47,0),.66,.45,.6);
+sc(add(items.hat,new THREE.CylinderGeometry(1,1,.07,40),red,0,.51,.5),.46,1,.32);
+add(items.hat,ball(.07),white,0,.93,0);
+sc(add(items.headphones,new THREE.TorusGeometry(.95,.055,12,64,Math.PI),black),1,.88,1);
+for(const s of [-1,1]){const c=add(items.headphones,new THREE.CylinderGeometry(.3,.3,.2,40),black,s*.95,-.03,0); c.rotation.z=Math.PI/2;
+ add(items.headphones,new THREE.TorusGeometry(.2,.025,10,48),neonM,s*1.06,-.03,0).rotation.y=Math.PI/2}
+add(items.crown,new THREE.CylinderGeometry(.36,.31,.16,40,1,true),gold,0,.77,0);
+for(let i=0;i<6;i++){const a=i*Math.PI/3, x=Math.sin(a)*.34, z=Math.cos(a)*.34;
+ add(items.crown,new THREE.ConeGeometry(.08,.22,16),gold,x,.95,z); add(items.crown,ball(.035),neonM,x,1.07,z)}
+solid(shapes.ball,ball(1),0,0,0);
+{const b=new THREE.BoxGeometry(1.6,1.35,1.2,12,12,12), p=b.attributes.position, n=b.attributes.normal, v=new THREE.Vector3(), c=new THREE.Vector3(), r=.24;
+ for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);
+  c.set(THREE.MathUtils.clamp(v.x,-.8+r,.8-r),THREE.MathUtils.clamp(v.y,-.675+r,.675-r),THREE.MathUtils.clamp(v.z,-.6+r,.6-r));
+  v.sub(c).normalize(); n.setXYZ(i,v.x,v.y,v.z); v.multiplyScalar(r).add(c); p.setXYZ(i,v.x,v.y,v.z)}
+ solid(shapes.rect,b,0,0,0)}
+solid(shapes.tri,smooth([[0,-.85],[.8,-.84],[1.05,-.7],[.9,-.4],[.2,1],[0,1.08]]),0,0,0);
+// وجه باقي الأشكال
 const face=new THREE.Group(); body.add(face);
 add(face,ball(.5),darkM).scale.set(1.15,.62,.25);
-const eyes=[-1,1].map(s=>({s,arc:add(face,new THREE.TorusGeometry(.12,.035,8,16,Math.PI),eyeM,s*.23,0,.16),
- bar:add(face,new THREE.BoxGeometry(.24,.06,.04),eyeM,s*.23,.02,.16)}));
-const mouth=add(face,new THREE.BoxGeometry(.2,.05,.03),eyeM,0,-.18,.16);
-// قاعدة الإسقاط
-add(base,new THREE.CylinderGeometry(1.15,.2,1,32,1,true),beamM,0,-1.75,0);
-const rings=[1.15,.85,.5].map((r,i)=>add(base,new THREE.TorusGeometry(r,.022,6,48,i?Math.PI*1.6:Math.PI*2),ringM,0,-1.3-i*.02,0));
-const orbit=add(root,new THREE.TorusGeometry(1.55,.012,6,64),glowMat(.45));
-const dust=new Float32Array(60*3);
-const dustGeo=new THREE.BufferGeometry(); dustGeo.setAttribute('position',new THREE.BufferAttribute(dust,3));
-const dustM=new THREE.PointsMaterial({size:4,sizeAttenuation:false,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
-root.add(new THREE.Points(dustGeo,dustM));
+const eyes=[-1,1].map(s=>({s,arc:add(face,new THREE.TorusGeometry(.12,.035,12,32,Math.PI),eyeM,s*.23,0,.16),
+ bar:add(face,cap(.028,.18),eyeM,s*.23,.02,.16)}));
+eyes.forEach(e=>e.bar.geometry.rotateZ(Math.PI/2));
 const FX=180, fxPos=new Float32Array(FX*3), fxGeo=new THREE.BufferGeometry();
 fxGeo.setAttribute('position',new THREE.BufferAttribute(fxPos,3));
 const fxM=new THREE.PointsMaterial({size:7,sizeAttenuation:false,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
@@ -263,17 +448,144 @@ function effects(t,a){
  }
  return type;
 }
+// ---- التنين
+const D=shapes.dragon=new THREE.Group(); body.add(D);
+const oval=(o,sx,sy,sz)=>{o.scale.set(sx,sy,sz);return o};
+oval(solid(D,ball(.55),0,-.3,0),1.25,.85,.8);
+oval(solid(D,cap(.19,.5),.55,.2,0),1,1,1).rotation.z=-.6;
+oval(solid(D,ball(.34),.85,.68,0),1.2,.9,.9);
+solid(D,new THREE.BoxGeometry(.46,.2,.32),1.3,.6,0);
+for(const s of [-1,1]){
+ const horn=solid(D,new THREE.ConeGeometry(.08,.42,6),.68,1.05,s*.17); horn.rotation.z=.6;
+ add(D,ball(.07),eyeM,1.02,.78,s*.27);
+ solid(D,cap(.11,.22),.3,-.88,s*.28); solid(D,cap(.11,.22),-.4,-.88,s*.28);
+}
+for(let i=0;i<5;i++) solid(D,ball(.24-i*.038),-.75-i*.27,-.4+i*i*.05,0);
+const wingShape=new THREE.Shape(); wingShape.moveTo(0,0);
+for(const [x,y] of [[-.5,1.25],[-1.75,1.05],[-1.3,.75],[-1.5,.35],[-.95,.4],[-.85,.05]]) wingShape.lineTo(x,y);
+const wings=[-1,1].map(s=>{const w=new THREE.Group(); w.position.set(0,-.05,s*.35); D.add(w); solid(w,new THREE.ShapeGeometry(wingShape),0,0,0); return {w,s}});
+const breath=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial({color:0xff8a1f,size:8,sizeAttenuation:false,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+const bp=new Float32Array(120*3); breath.geometry.setAttribute('position',new THREE.BufferAttribute(bp,3)); breath.frustumCulled=false; D.add(breath);
+// ---- التفكك والتجمع
+const N=1400, home=new Float32Array(N*3), away=new Float32Array(N*3), now3=new Float32Array(N*3);
+const cloud=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial({size:3.5,sizeAttenuation:false,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+cloud.geometry.setAttribute('position',new THREE.BufferAttribute(now3,3)); cloud.frustumCulled=false; body.add(cloud);
+function sample(){
+ const g3=shapes[bot.shape], pts=[], v=new THREE.Vector3(); g3.updateMatrixWorld(true);
+ const inv=g3.matrixWorld.clone().invert();
+ g3.traverse(m=>{if(!m.isMesh)return; const a=m.geometry.attributes.position, mat=inv.clone().multiply(m.matrixWorld);
+  for(let i=0;i<a.count;i++){v.fromBufferAttribute(a,i).applyMatrix4(mat);pts.push(v.x,v.y,v.z)}});
+ const n=pts.length/3;
+ for(let i=0;i<N;i++){
+  const k=Math.random()*n|0; home.set(pts.slice(k*3,k*3+3),i*3);
+  const a=Math.random()*7, b=Math.acos(Math.random()*2-1), d=1.8+Math.random()*2;
+  away.set([Math.sin(b)*Math.cos(a)*d,Math.cos(b)*d,Math.sin(b)*Math.sin(a)*d],i*3);
+ }
+}
+// ---- جيش الروبوتات
+const army=new THREE.Group(); root.add(army); let armyShape='';
+function march(t){
+ army.visible=bot.army; if(!bot.army){armyShape='';return}
+ if(armyShape!==bot.shape){
+  armyShape=bot.shape; army.clear();
+  const unit=new THREE.Group(); unit.add(shapes[bot.shape].clone(), ...(['robot','dragon'].includes(bot.shape)?[]:[face.clone()]));
+  for(let i=0;i<5;i++) army.add(unit.clone());
+ }
+ army.children.forEach((u,i)=>{const a=t/1100+i*Math.PI*.4;
+  u.position.set(Math.cos(a)*2.7,Math.sin(a)*.75-.2+Math.abs(Math.sin(t/220+i))*.18,Math.sin(a)*2);
+  u.scale.setScalar(.42); u.rotation.y=Math.sin(t/700+i)*.5});
+}
+function tex(w,h,paint){const c=document.createElement('canvas');c.width=w;c.height=h;paint(c.getContext('2d'));return new THREE.CanvasTexture(c)}
+const glowTex=tex(64,64,c=>{const f=c.createRadialGradient(32,32,0,32,32,32);f.addColorStop(0,'#fff');f.addColorStop(.25,'rgba(255,255,255,.55)');f.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=f;c.fillRect(0,0,64,64)});
+const tinted=[];
+function glow(parent,x,y,z,w,h,o){const m=new THREE.SpriteMaterial({map:glowTex,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
+ const sp=new THREE.Sprite(m); sp.position.set(x,y,z); sp.scale.set(w,h,1); parent.add(sp); tinted.push([m,o]); return sp}
+glow(R,0,.35,.36,.95,.22,.55); for(const s of [-1,1]) glow(R,s*.29,-.805,.3,.5,.18,.6);
+// ظل ناعم تحت رجليه
+const shade=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0x1a1630,transparent:true,opacity:.5,depthWrite:false}));
+shade.position.set(0,-1.03,-.3); shade.scale.set(1.9,.34,1); root.add(shade);
+glow(root,0,-1.06,-.2,1.7,.28,.3);
+let glowHue=-1;
+// ---- يمشي ويقعد وينام
+let walkAt=0, lastPose=0;
+function pose(t,r){
+ const dt=Math.min(50,t-lastPose); lastPose=t;
+ const lie=bot.mood==='sleep', walk=!lie&&bot.pose==='walk', sit=!lie&&bot.pose==='sit';
+ let px=0, py=0, rz=0, yaw=0;
+ if(walk){walkAt+=dt; const a=walkAt/1300; px=Math.sin(a)*.95; yaw=Math.max(-1,Math.min(1,Math.cos(a)*3))*1.05-.3; py=Math.abs(Math.sin(t/120))*.07; rz=Math.sin(t/120)*.05}
+ if(sit) py=-.42;
+ if(lie){px=.45; py=-.4; rz=1.42}
+ R.position.x+=(px-R.position.x)*(walk?1:.1); R.position.y+=(py-R.position.y)*(walk?1:.1);
+ R.rotation.z+=(rz-R.rotation.z)*.12; R.rotation.y+=(yaw-R.rotation.y)*.15;
+ for(const l of legs){
+  const to=sit?-1.45:walk?Math.sin(t/120)*.65*l.s:0;
+  l.g.rotation.x+=(to-l.g.rotation.x)*(walk?.6:.12);
+ }
+ if(t<bot.tickle){R.rotation.z+=Math.sin(t/35)*.05; arms[0].rotation.z=-1.2+Math.sin(t/50)*.3}
+ for(const k in items) items[k].visible=!!bot.wear[k];
+ // الظل بيضل عالإيد حتى لما ينط
+ const up=bot.up/(r||1), f=1/(1+up);
+ shade.position.set(R.position.x,-1.03-up,-.3); shade.scale.set((lie?2.7:sit?2.3:1.9)*f,.34*f,1);
+ shade.material.opacity=(.25+.45*room.lum)*f*bot.show;
+}
+// ---- لمس بالإصبع
+let finger=null, prev=null, petting=0, giggled=0;
+function touch(t,r){
+ if(!finger||t>finger.end||bot.shape!=='robot'||!r){prev=null;petting=0;return}
+ const x=(finger.x-bot.x)/r-R.position.x, y=(bot.y-bot.up-finger.y)/r-R.position.y;
+ const part=Math.hypot(x,y-1.02)<.85?'head':Math.hypot(x,y+.15)<.65?'belly':null;
+ if(!part){prev=null;petting=0;return}
+ if(!prev||prev.part!==part){
+  petting=0; if(part==='head'){bot.tap=t+700;sfx('beep')}
+ }else petting+=Math.hypot(x-prev.x,y-prev.y);
+ lastTalk=t; prev={x,y,part};
+ if(petting<.9) return;
+ petting=0; bot.tap=0;
+ if(part==='head'){bot.pet=t+2000; setMood('happy',2000)}
+ else{bot.tickle=t+1200; setMood('happy',1500); for(let i=0;i<5;i++) tone(900+i%2*500,1400,.09,'sine',.1,i*.1);
+  if(t-giggled>6000&&!speaking){giggled=t; reply('Hehe, that tickles!')}}
+}
+addEventListener('pointerdown',e=>{if(!e.target.closest?.('button,input,#keybox')) finger={x:e.clientX,y:e.clientY,end:performance.now()+400}});
+addEventListener('pointermove',e=>{if(e.buttons||e.pointerType==='touch') finger={x:e.clientX,y:e.clientY,end:performance.now()+400}});
+// ---- إضاءة الغرفة من الكاميرا
+const room={lum:.55,at:0}, tiny=document.createElement('canvas'); tiny.width=tiny.height=12;
+const tg=tiny.getContext('2d',{willReadFrequently:true}), tintC=new THREE.Color();
+function light(t){
+ if(t-room.at<300||!video.videoWidth) return; room.at=t;
+ tg.drawImage(video,0,0,12,12); const d=tg.getImageData(0,0,12,12).data;
+ let R0=0,G0=0,B0=0,left=0,right=0;
+ for(let i=0;i<144;i++){const j=i*4, l=d[j]+d[j+1]+d[j+2]; R0+=d[j];G0+=d[j+1];B0+=d[j+2]; if(i%12<6) left+=l; else right+=l}
+ const max=Math.max(R0,G0,B0,1), lum=(R0+G0+B0)/(144*765);
+ room.lum+=(lum-room.lum)*.3;
+ tintC.setRGB(R0/max,G0/max,B0/max,THREE.SRGBColorSpace);
+ const tone0=new THREE.Color(1,1,1).lerp(tintC,.6);
+ hemi.color.lerp(tone0,.3); key.color.lerp(tone0,.3);
+ hemi.intensity=.35+room.lum*1.1; key.intensity=.45+room.lum*1.3;
+ const side=(right-left)/(right+left+1)*(facing==='user'?-1:1);
+ key.position.x+=(Math.max(-1.5,Math.min(1.5,side*6))-key.position.x)*.3;
+ white.envMapIntensity=.25+room.lum*.55;
+}
 function draw(x,y,r,t){
  const h=(bot.rainbow?t/12%360:bot.hue)/360, flick=Math.random()<.015?.55:1, a=bot.show*flick;
  const power=effects(t,a);
- uni.color.value.setHSL(power?{fire:.06,bolt:.14,ice:.52}[power]:h,1,power==='ice'?.75:.52); uni.time.value=t/1000; uni.alpha.value=a;
- for(const [m,o] of [[lineM,.45],[beamM,.1],[ringM,.85],[orbit.material,.45],[dustM,.9]]){m.color.setHSL(h,1,.65);m.opacity=o*a}
- eyeM.opacity=a; darkM.opacity=.7*a;
+ const hue=power?{fire:.06,bolt:.14,ice:.52}[power]:h, tint=bot.tinted||bot.rainbow||!!power;
+ if(tint){uni.cA.value.setHSL(hue,1,.6,THREE.SRGBColorSpace); uni.cB.value.setHSL((hue+.07)%1,1,.68,THREE.SRGBColorSpace); white.color.setHSL(hue,.7,.78,THREE.SRGBColorSpace)}
+ else{uni.cA.value.set(0x3fe0ff); uni.cB.value.set(0x9a6bff); white.color.set(0xf2efec)}
+ uni.alpha.value=a; layer.style.opacity=bot.show;
+ for(const [m,o] of tinted){m.color.copy(uni.cB.value); m.opacity=o*a}
  root.position.set(x,cam.top-y,0); root.scale.setScalar(r*(.6+.4*bot.show));
  const dancing=t<bot.dance;
- body.rotation.set(.12,dancing?t/220:Math.sin(t/1400)*.55+Math.max(-.4,Math.min(.4,bot.vx/r)),dancing?Math.sin(t/120)*.25:0);
+ body.rotation.set(bot.mood==='sad'||bot.mood==='sleep'?.28:bot.mood==='curious'?.14:.05,dancing?t/220:(bot.shape==='robot'?.3+Math.sin(t/1600)*.2:Math.sin(t/1400)*.55)+Math.max(-.4,Math.min(.4,bot.vx/r)),dancing?Math.sin(t/120)*.25:bot.mood==='curious'?.14:bot.mood==='angry'?Math.sin(t/40)*.04:0);
  for(const k in shapes) shapes[k].visible=k===bot.shape;
- const robot=bot.shape==='robot'; face.position.set(0,robot?.48:bot.shape==='tri'?-.3:0,robot?.67:bot.shape==='rect'?.62:bot.shape==='ball'?.95:.8);
+ const isDragon=bot.shape==='dragon';
+ if(isDragon){
+  if(!dancing) body.rotation.y=-.45+Math.sin(t/1500)*.35;
+  wings.forEach(({w,s})=>w.rotation.x=s*(.35+Math.sin(t/170)*.55));
+  breath.visible=power==='fire'||t%5000<1400; breath.material.opacity=a;
+  for(let i=0;i<120;i++){const k=(t/600+i*.618)%1, an=i*2.4; bp.set([1.55+k*1.9,.58+Math.sin(an)*k*.45,Math.cos(an)*k*.45],i*3)}
+  breath.geometry.attributes.position.needsUpdate=true;
+ }
+ face.visible=!isDragon&&bot.shape!=='robot'; const robot=bot.shape==='robot'; face.position.set(0,bot.shape==='tri'?-.3:0,bot.shape==='rect'?.62:bot.shape==='ball'?.97:.82);
  const blink=t%3200<130;
  for(const e of eyes){
   const flat=blink||bot.mood==='sleep'||bot.mood==='angry';
@@ -281,39 +593,175 @@ function draw(x,y,r,t){
   e.arc.rotation.z=bot.mood==='sad'?Math.PI:0;
  }
  mouth.scale.y=speaking?1+3*Math.abs(Math.sin(t/90)):1;
- arms.forEach((m,i)=>{const s=i?1:-1; m.rotation.z=s*(speaking||dancing?1.1+Math.sin(t/130)*.6:.35+Math.sin(t/600)*.08)});
- core.rotation.y=t/400; tip.scale.setScalar(1+.25*Math.sin(t/180));
- rings.forEach((m,i)=>{m.rotation.set(Math.PI/2-.0+.28,0,t/(500+i*250)*(i%2?-1:1))});
- orbit.rotation.set(1.25+Math.sin(t/900)*.2,Math.sin(t/1100)*.35,t/800);
- for(let i=0;i<60;i++){
-  const k=(t/2600+i/60)%1, an=i*2.4+t/1500, d=.35+(i%7)*.14;
-  dust.set([Math.cos(an)*d,-1.4+k*3,Math.sin(an)*d],i*3);
+ const lift=speaking||dancing?Math.sin(t/160)*.14:Math.sin(t/700)*.03;
+ arms[0].rotation.z=-.62-(dancing||bot.mood==='happy'?.5+Math.sin(t/130)*.4:lift*.5);
+ arms[1].rotation.z=t<waveEnd?2.15+Math.sin(t/110)*.38:dancing?2.1+Math.sin(t/130)*.6:bot.mood==='sad'||bot.mood==='sleep'?.6:2.08+lift;
+ head.rotation.z=-.13+(bot.mood==='curious'?.14:0)+Math.sin(t/1100)*.03;
+ const wow=t<bot.tap;
+ for(const e of robotEyes){
+  const flat=!wow&&(bot.mood==='sleep'||bot.mood==='angry');
+  e.bar.visible=flat; e.arc.visible=!flat&&!wow; e.o.visible=wow;
+  e.m.rotation.z=bot.mood==='angry'?-e.s*.4:bot.mood==='sad'?-e.s*.55:0;
+  e.arc.scale.y=t%3200<130?.15:speaking?1+.2*Math.sin(t/80):1;
  }
- dustGeo.attributes.position.needsUpdate=true;
+ mouth.visible=speaking; mouth.scale.x=1+2*Math.abs(Math.sin(t/90));
+ pose(t,r);
+ march(t);
+ const want=t<bot.apart?1:0;
+ if(want&&bot.ap<.02) sample();
+ bot.ap+=(want-bot.ap)*.07; const solidNow=bot.ap<.12;
+ shapes[bot.shape].visible=solidNow; face.visible=solidNow&&!isDragon&&bot.shape!=='robot';
+ cloud.visible=!solidNow||want===1;
+ if(cloud.visible){
+  cloud.material.color.setHSL(h,1,.75); cloud.material.opacity=a;
+  for(let i=0;i<N*3;i++) now3[i]=home[i]+(away[i]-home[i])*bot.ap+Math.sin(t/300+i)*.07*bot.ap;
+  cloud.geometry.attributes.position.needsUpdate=true;
+ }
  // البوابة
  const k=(t-bot.born)/1400; portal.visible=k>=0&&k<1;
  if(portal.visible){portal.position.set(root.position.x,root.position.y,-200);portal.scale.setScalar(r*Math.sin(Math.PI*k)*1.15);pRings.forEach((m,i)=>m.rotation.z=t/(120+i*60)*(i%2?-1:1));root.scale.multiplyScalar(Math.min(1,.15+k*1.6))}
  ren.render(scene,cam);
 }
-let lastTime=-1;
+// ---- شاشة الحكي الهولوغرامية
+const hcv=document.createElement('canvas'); hcv.id='holo'; document.body.appendChild(hcv);
+const hg=hcv.getContext('2d');
+let msg='', msgAt=0;
+function wrap(text,max){
+ const out=[]; let l='';
+ for(let w of text.split(/\s+/).filter(Boolean)){
+  while(hg.measureText(w).width>max&&w.length>1){ // كلمة أطول من الشاشة
+   let n=w.length-1; while(n>1&&hg.measureText(w.slice(0,n)).width>max) n--;
+   if(l){out.push(l);l=''} out.push(w.slice(0,n)); w=w.slice(n);
+  }
+  const next=l?l+' '+w:w;
+  if(l&&hg.measureText(next).width>max){out.push(l);l=w} else l=next;
+ }
+ if(l) out.push(l); return out;
+}
+function screen(t){
+ const d=Math.min(devicePixelRatio,1.25), W=innerWidth, H=innerHeight;
+ if(hcv.width!==Math.round(W*d)||hcv.height!==Math.round(H*d)){hcv.width=Math.round(W*d);hcv.height=Math.round(H*d)}
+ hg.setTransform(d,0,0,d,0,0); hg.clearRect(0,0,W,H);
+ const on=hand&&bot.show>0;
+ $('say').style.visibility=on?'hidden':'visible';
+ if(!on) return;
+ const text=$('say').textContent;
+ if(text!==msg){ // الحكي يلي بيزيد ما بينكتب من الأول
+  if(!text.startsWith(msg)) msgAt=t;
+  msg=text;
+ }
+ const r=Math.min(W/5.6,Math.max(30,hand.size*.55*bot.now)), hue=bot.rainbow?t/12%360:bot.hue;
+ const w=Math.max(118,Math.min(W*.4,r*2));
+ let size=14, lines;
+ do{hg.font=`${size}px system-ui,sans-serif`; lines=wrap(msg,w-18)}while(lines.length*size*1.3>H*.38&&--size>9);
+ const lh=size*1.3, h=Math.max(r*1.9,lines.length*lh+34);
+ const big=bot.g>.3;
+ const x=big?W-w-8:Math.max(8,Math.min(W-w-8,bot.x+r*1.2));
+ const y=Math.max(44,Math.min(H-h-130,big?52:bot.y-r*1.5))+Math.sin(t/600)*3;
+ const col=a=>`hsla(${hue},100%,78%,${a*bot.show})`;
+ // شعاع الربط بين صدر الروبوت والشاشة
+ const sx=bot.x+r*.1, sy=bot.y-r*.35, ex=x, ey=y+Math.min(h-14,r*.9);
+ hg.shadowColor=`hsl(${hue},100%,60%)`; hg.shadowBlur=0;
+ hg.strokeStyle=col(.7); hg.lineWidth=1.5; hg.setLineDash([6,5]); hg.lineDashOffset=-t/40;
+ hg.beginPath(); hg.moveTo(sx,sy); hg.quadraticCurveTo((sx+ex)/2,sy-r*.5,ex,ey); hg.stroke(); hg.setLineDash([]);
+ const k=(t/900)%1, q=1-k;
+ hg.fillStyle=col(1); hg.beginPath();
+ hg.arc(q*q*sx+2*q*k*(sx+ex)/2+k*k*ex, q*q*sy+2*q*k*(sy-r*.5)+k*k*ey, 3,0,7); hg.fill();
+ hg.beginPath(); hg.arc(ex,ey,4,0,7); hg.fill();
+ // إطار الشاشة
+ const c=12;
+ hg.beginPath(); hg.moveTo(x+c,y); hg.lineTo(x+w,y); hg.lineTo(x+w,y+h-c); hg.lineTo(x+w-c,y+h);
+ hg.lineTo(x,y+h); hg.lineTo(x,y+c); hg.closePath();
+ hg.fillStyle=`hsla(${hue},80%,16%,${.6*bot.show})`; hg.fill();
+ hg.strokeStyle=col(.95); hg.lineWidth=2; hg.stroke();
+ hg.shadowBlur=0;
+ // خطوط المسح
+ hg.fillStyle=col(.07); for(let i=y+4;i<y+h-4;i+=4) hg.fillRect(x+3,i,w-6,1);
+ hg.fillStyle=col(.18); hg.fillRect(x+3,y+4+(t/18)%(h-18),w-6,10);
+ // رأس الشاشة وموجة الصوت
+ hg.fillStyle=col(.9); hg.fillRect(x+10,y+9,w*.3,3);
+ for(let i=0;i<6;i++){const v=speaking?3+9*Math.abs(Math.sin(t/90+i*1.3)):3; hg.fillRect(x+w-44+i*6,y+11-v/2,3,v)}
+ // الكتابة حرف حرف
+ let left=Math.floor((t-msgAt)/22);
+ hg.fillStyle=`rgba(255,255,255,${bot.show})`; hg.shadowBlur=0; hg.textBaseline='top';
+ lines.forEach((l,i)=>{if(left>0) hg.fillText(l.slice(0,left),x+9,y+24+i*lh); left-=l.length+1});
+ hg.shadowBlur=0;
+}
+function feelings(t){
+ const here=hand&&t-seen<400;
+ if(here){
+  if(!lastHand){waveEnd=t+2500; lastTalk=t; setMood('happy',2500)}
+  else if(t-lastHand>15000){setMood('sad',5000); lastTalk=t; reply('You left me alone. I missed you')}
+  else if(t-lastHand>1000) lastTalk=t;
+  lastHand=t;
+  if(t-lastTalk>40000&&bot.mood!=='sleep'&&!speaking) setMood('sleep');
+ }
+ if(t>moodEnd&&bot.mood!=='sleep') bot.mood='normal';
+}
+// رموز المزاج فوق راسه، وإطار الشي يلي شافه
+function effectsOver(t){
+ const here=hand&&bot.show>0;
+ const r=here?Math.min(innerWidth/5.6,Math.max(30,hand.size*.55*bot.now)):0, x=bot.x, y=bot.y-r*1.5;
+ hg.save(); hg.globalAlpha=bot.show; hg.textAlign='center'; hg.textBaseline='middle'; hg.shadowBlur=0;
+ const icon={happy:['♥','#ff7ad9'],sad:['●','#7ad3ff'],angry:['✖','#ff5a5a'],sleep:['Z','#cfe0ff'],curious:['?','#ffe27a']}[bot.mood];
+ if(here&&t<bot.pet){hg.fillStyle='#ff6fae';hg.font='22px system-ui';for(let i=0;i<4;i++){const k=(t/900+i/4)%1;hg.globalAlpha=bot.show*(1-k);hg.fillText('♥',x+(i-1.5)*r*.45,y-k*r)}}
+ if(here&&icon) for(let i=0;i<3;i++){
+  const k=(t/1800+i/3)%1, sad=bot.mood==='sad';
+  hg.fillStyle=hg.shadowColor=icon[1]; hg.globalAlpha=bot.show*(1-k);
+  hg.font=`bold ${sad?9:12+k*10}px system-ui,sans-serif`;
+  hg.fillText(icon[0], x+(i-1)*r*.55+(sad?0:Math.sin(t/300+i)*6), sad?y+r*.45+k*r*1.3:y+r*.2-k*r*.9);
+ }
+ if(found&&t<found.end){
+  const W=innerWidth,H=innerHeight,s=Math.max(W/video.videoWidth,H/video.videoHeight);
+  const b=found.box, w=b.width*s, h=b.height*s, ox=(W-video.videoWidth*s)/2, oy=(H-video.videoHeight*s)/2;
+  let left=ox+b.originX*s; if(facing==='user') left=W-left-w;
+  const top=oy+b.originY*s, c=Math.min(24,w/3,h/3);
+  hg.globalAlpha=1; hg.strokeStyle=hg.fillStyle=hg.shadowColor='#7df9ff'; hg.lineWidth=3;
+  for(const [cx,cy,dx,dy] of [[left,top,1,1],[left+w,top,-1,1],[left,top+h,1,-1],[left+w,top+h,-1,-1]]){
+   hg.beginPath(); hg.moveTo(cx+dx*c,cy); hg.lineTo(cx,cy); hg.lineTo(cx,cy+dy*c); hg.stroke();
+  }
+  hg.font='bold 15px system-ui,sans-serif';
+  hg.fillText(`${found.name} ${found.sure}%`, Math.max(60,Math.min(W-60,left+w/2)), Math.max(48,top-12));
+ }
+ hg.restore();
+}
+let lastTime=-1, lastDetect=0;
+// ---- جودة تلقائية: إذا الجهاز عم يقطّع منخفف
+let detectGap=65, q3=1, lastT=0, avg=25, checkAt=0;
+function quality(t){
+ const dt=t-lastT; lastT=t; if(dt>0&&dt<500) avg+=(dt-avg)*.05;
+ if(t-checkAt<3000) return; checkAt=t;
+ if(avg>38&&q3>.6){q3-=.2; detectGap=Math.min(110,detectGap+20); cam.right=0}
+}
 function frame(t){
+ quality(t);
  requestAnimationFrame(frame);
- const d=Math.min(devicePixelRatio,2), W=innerWidth, H=innerHeight;
+ feelings(t);
+ screen(t);
+ effectsOver(t);
+ const d=Math.min(devicePixelRatio,1.25), W=innerWidth, H=innerHeight;
  if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d)}
  g.setTransform(d,0,0,d,0,0); g.clearRect(0,0,W,H);
- if(cam.right!==W||cam.top!==H){ren.setPixelRatio(d);ren.setSize(W,H,false);cam.right=W;cam.top=H;cam.updateProjectionMatrix()}
+ if(cam.right!==W||cam.top!==H){ren.setPixelRatio(q3);ren.setSize(W,H,false);cam.right=W;cam.top=H;cam.updateProjectionMatrix()}
  ren.clear();
  if(!video.videoWidth) return;
  const s=Math.max(W/video.videoWidth,H/video.videoHeight), vw=video.videoWidth*s, vh=video.videoHeight*s,
   ox=(W-vw)/2, oy=(H-vh)/2, mirror=facing==='user';
  g.save(); if(mirror){g.translate(W,0);g.scale(-1,1)} g.drawImage(video,ox,oy,vw,vh); g.restore();
- if(tracker&&video.currentTime!==lastTime){
-  lastTime=video.currentTime;
-  const p=tracker.detectForVideo(video,t).landmarks[0];
-  if(p){
+ g.fillStyle='rgba(6,0,18,.12)'; g.fillRect(0,0,W,H);
+ if(tracker&&video.currentTime!==lastTime&&t-lastDetect>detectGap){
+  lastTime=video.currentTime; lastDetect=t;
+  const all=tracker.detectForVideo(video,t).landmarks.map(p=>{
    const pts=p.map(q=>{const x=ox+q.x*vw;return[mirror?W-x:x,oy+q.y*vh]});
    const palm=[0,5,9,13,17].reduce((a,i)=>[a[0]+pts[i][0]/5,a[1]+pts[i][1]/5],[0,0]);
-   hand={palm,size:Math.hypot(pts[9][0]-pts[0][0],pts[9][1]-pts[0][1])}; seen=t;
+   return {palm,size:Math.hypot(pts[9][0]-pts[0][0],pts[9][1]-pts[0][1]),tip:pts[8]}});
+  if(all.length){
+   const old=hand&&t-seen<600?hand:null, dist=h=>old?Math.hypot(h.palm[0]-old.palm[0],h.palm[1]-old.palm[1]):0;
+   all.sort((a,b)=>dist(a)-dist(b));
+   let other=all[1];
+   if(old&&dist(all[0])>old.size*2.2) other=all[0]; // هاي الإيد التانية، مو يلي حامله
+   else{hand=all[0]; seen=t}
+   if(other) finger={x:other.tip[0],y:other.tip[1],end:t+250};
   }
  }
  const present=hand&&t-seen<400;
@@ -321,17 +769,22 @@ function frame(t){
  bot.show=Math.max(0,Math.min(1,bot.show+(present?.1:-.08)));
  if(!hand||!bot.show) return;
  bot.now+=(bot.scale-bot.now)*.12;
- const r=Math.max(18,hand.size*.42*bot.now), [px,py]=hand.palm;
- const tx=Math.max(r*1.3,Math.min(W-r*1.3,px)), ty=Math.max(r*1.8,Math.min(H-r*1.5,py-r*1.8));
+ bot.g+=((t<bot.giant?1:0)-bot.g)*.08;
+ let r=Math.min(W/5.6,Math.max(30,hand.size*.55*bot.now)); const [px,py]=hand.palm;
+ r+=(Math.min(W*.25,H*.16)-r)*bot.g;
+ const tx=Math.max(r*2.45,Math.min(W-r*3,px)), ty=Math.max(r*2,Math.min(H-r*1.7,py-r*1.9));
  if(bot.show<.15){bot.x=tx;bot.y=ty;bot.vx=bot.vy=0}
  let gx=tx, gy=ty;
  if(bot.fly&&t-bot.fly<6000){const q=(t-bot.fly)/1000*2.1; gx=W/2+Math.sin(q)*W*.33; gy=H*.38-Math.cos(q*1.4)*H*.2}
+ gx+=(W/2-gx)*bot.g; gy+=(H*.45-gy)*bot.g;
  bot.vx=bot.vx*.6+(gx-bot.x)*.2; bot.vy=bot.vy*.6+(gy-bot.y)*.2; bot.x+=bot.vx; bot.y+=bot.vy;
  const k=(t-bot.jump)/700, up=k>0&&k<1?Math.sin(Math.PI*k)*hand.size*1.6:0;
  const glow=g.createRadialGradient(px,py,0,px,py,hand.size*1.3);
  glow.addColorStop(0,`hsla(${bot.hue},100%,65%,${.45*bot.show})`); glow.addColorStop(1,'transparent');
  g.fillStyle=glow; g.fillRect(0,0,W,H);
- draw(bot.x,bot.y-up+Math.sin(t/400)*r*.06,r,t);
+ const shake=t<bot.giant&&bot.giant-t>6800?Math.sin(t/25)*9:0;
+ bot.up=up; light(t); touch(t,r);
+ draw(bot.x+shake,bot.y-up+Math.sin(t/400)*r*.06-shake,r,t);
 }
 requestAnimationFrame(frame);
 </script>
