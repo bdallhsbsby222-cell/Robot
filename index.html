@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.json">
-<title>Little Robot v24</title>
+<title>Little Robot v25</title>
 <style>
 :root{--night:#04101f;--holo:#6ee6ff;--deep:#0f6dff;--text:#eafaff}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--text);font-family:system-ui,sans-serif}
@@ -28,9 +28,10 @@ button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;backg
 <canvas id="c"></canvas>
 <div id="keybox"><p>Paste your Gemini API key</p><input id="keyin" type="password" autocomplete="off" placeholder="API key"><div><button id="keysave">Save</button><button id="keydel">Delete</button><button id="keyx">Close</button></div></div>
 <div id="mic"></div>
-<div id="say">v24 English. Tap Start and allow camera and mic</div>
+<div id="say">v25 English. Tap Start and allow camera and mic</div>
 <div id="pw"><button data-c="fire">Fire</button><button data-c="bolt">Bolt</button><button data-c="ice">Ice</button><button data-c="fly">Fly</button><button data-c="portal">Portal</button><button data-c="giant">Giant</button><button data-c="dragon">Dragon</button><button data-c="army">Army</button><button data-c="explode">Break</button><button data-c="assemble">Join</button></div>
-<div id="bar"><button id="go">Start v24</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
+<div id="bar"><button id="go">Start v25</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=document.createElement('video');
@@ -48,7 +49,7 @@ const WORDS={ball:'ball circle',rect:'rectangle square box',tri:'triangle pyrami
  red:'red',green:'green',purple:'purple',pink:'pink',gold:'gold golden yellow',blue:'blue',rainbow:'rainbow',hello:'hello hi hey',
  fire:'fire flame burn',bolt:'lightning thunder electric',ice:'ice freeze snow frozen',fly:'fly flying flight',back:'back return',portal:'portal appear',
  giant:'giant huge',dragon:'dragon',army:'army clone clones soldiers',explode:'explode break scatter',assemble:'assemble gather together',
- walk:'walk walking',sit:'sit sitting',stand:'stand stop',glasses:'glasses sunglasses',hat:'hat cap',headphones:'headphones headset',crown:'crown',off:'remove off naked'};
+ walk:'walk walking',sit:'sit sitting',stand:'stand stop',glasses:'glasses sunglasses',hat:'hat cap',headphones:'headphones headset',crown:'crown',off:'remove off naked',classic:'classic old',pro:'pro hero new'};
 const MAP={}; for(const [c,w] of Object.entries(WORDS)) w.split(' ').forEach(x=>MAP[x]=c);
 const clean=t=>t.toLowerCase().replace(/what's/g,'what is').replace(/who's/g,'who is').replace(/don't/g,'dont').replace(/[^a-z\s]/g,' ').replace(/\s+/g,' ').trim();
 function parse(text){
@@ -62,6 +63,7 @@ function parse(text){
 }
 function run(c){
  const now=performance.now();
+ if(c==='classic'||c==='pro'){usePro(c==='pro');bot.shape='robot';sfx('portal');return}
  if(['walk','sit','stand'].includes(c)){bot.pose=c;bot.shape='robot';setMood('happy',2000);sfx('beep');return}
  if(['glasses','hat','headphones','crown'].includes(c)){bot.wear[c]=true;if(c==='hat')delete bot.wear.crown;if(c==='crown')delete bot.wear.hat;bot.shape='robot';setMood('happy',2000);sfx('ice');return}
  if(c==='off'){bot.wear={};sfx('beep');return}
@@ -281,7 +283,7 @@ async function loadTracker(){
 }
 $('go').onclick=async()=>{
  if(started) return; started=true; $('go').textContent='Loading...'; actx=actx||new AudioContext(); reply('Hello, I am ready');
- try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v24'; $('say').textContent='Show your palm to the camera'}
+ try{await camera(); listen(); await loadTracker(); $('go').textContent='Running v25'; $('say').textContent='Show your palm to the camera'}
  catch(e){started=false; $('go').textContent='Try again'; $('say').textContent='Failed: '+e.message}
 };
 document.querySelectorAll('#pw button').forEach(b=>b.onclick=()=>{actx=actx||new AudioContext();run(b.dataset.c);if(!(hand&&bot.show))$('say').textContent='Show your palm first'});
@@ -508,13 +510,62 @@ glow(root,0,-1.06,-.2,1.7,.28,.3);
 let glowHue=-1;
 // ---- يمشي ويقعد وينام
 let walkAt=0, lastPose=0;
+// ---- الشخصية الاحترافية: مجسم بمفاصل وحركات
+const oldParts=[...R.children], holder=new THREE.Group(); R.add(holder);
+let hero=null, mixer=null, acts={}, cur=null, neck=null, faces=[], pro=false;
+function usePro(on){
+ pro=on&&!!hero; if(hero) hero.visible=pro;
+ oldParts.forEach(o=>o.visible=!pro);
+ for(const k in items) (pro?holder:head).add(items[k]);
+}
+function play(name){
+ const next=acts[name]; if(!next||next===cur) return;
+ next.reset().fadeIn(.25).play(); cur?.fadeOut(.25); cur=next;
+}
+async function loadHero(){
+ try{
+  const {GLTFLoader}=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js');
+  const gltf=await new GLTFLoader().loadAsync('https://raw.githubusercontent.com/mrdoob/three.js/r160/examples/models/gltf/RobotExpressive/RobotExpressive.glb');
+  hero=gltf.scene; hero.scale.setScalar(.6); hero.position.y=-1.03; R.add(hero);
+  hero.traverse(o=>{
+   if(o.name==='Head'&&o.isBone) neck=o;
+   if(!o.isMesh) return;
+   o.frustumCulled=false;
+   const n=o.material.name;
+   if(n==='Main') o.material=white; else if(n==='Black') o.material=darkM;
+   if(o.morphTargetDictionary) faces.push(o);
+  });
+  neck=neck||hero.getObjectByName('Head');
+  mixer=new THREE.AnimationMixer(hero);
+  for(const c of gltf.animations){
+   const a=mixer.clipAction(c); acts[c.name]=a;
+   if(['Sitting','Death','Jump'].includes(c.name)){a.setLoop(THREE.LoopOnce);a.clampWhenFinished=true}
+  }
+  play('Idle'); usePro(true);
+ }catch(e){$('mic').textContent='New character did not load: '+e.message}
+}
+loadHero();
+function animate(t,dt){
+ if(!pro) return;
+ const m=bot.mood;
+ play(m==='sleep'?'Death':t<bot.dance?'Dance':t-bot.jump<700?'Jump':bot.pose==='walk'?'Walking':bot.pose==='sit'?'Sitting':
+  t<waveEnd?'Wave':bot.fly&&t-bot.fly<6000?'Running':m==='angry'?'Punch':m==='happy'?'ThumbsUp':'Idle');
+ mixer.update(dt/1000);
+ for(const o of faces) for(const [name,on] of [['Angry',m==='angry'],['Sad',m==='sad'],['Surprised',m==='curious'||t<bot.tap]]){
+  const i=o.morphTargetDictionary[name];
+  if(i!==undefined) o.morphTargetInfluences[i]+=((on?1:0)-o.morphTargetInfluences[i])*.15;
+ }
+ // الإكسسوارات بتلحق الراس
+ if(neck){root.updateMatrixWorld(true); neck.getWorldPosition(holder.position); R.worldToLocal(holder.position); holder.position.y+=.45; holder.scale.setScalar(.68)}
+}
 function pose(t,r){
  const dt=Math.min(50,t-lastPose); lastPose=t;
  const lie=bot.mood==='sleep', walk=!lie&&bot.pose==='walk', sit=!lie&&bot.pose==='sit';
  let px=0, py=0, rz=0, yaw=0;
  if(walk){walkAt+=dt; const a=walkAt/1300; px=Math.sin(a)*.95; yaw=Math.max(-1,Math.min(1,Math.cos(a)*3))*1.05-.3; py=Math.abs(Math.sin(t/120))*.07; rz=Math.sin(t/120)*.05}
- if(sit) py=-.42;
- if(lie){px=.45; py=-.4; rz=1.42}
+ if(sit&&!pro) py=-.42;
+ if(lie&&!pro){px=.45; py=-.4; rz=1.42}
+ animate(t,dt);
  R.position.x+=(px-R.position.x)*(walk?1:.1); R.position.y+=(py-R.position.y)*(walk?1:.1);
  R.rotation.z+=(rz-R.rotation.z)*.12; R.rotation.y+=(yaw-R.rotation.y)*.15;
  for(const l of legs){
