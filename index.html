@@ -30,7 +30,7 @@ button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;backg
 <div id="mic"></div>
 <div id="say">v27 English. Tap Start and allow camera and mic</div>
 <div id="pw"><button data-c="fire">Fire</button><button data-c="bolt">Bolt</button><button data-c="ice">Ice</button><button data-c="fly">Fly</button><button data-c="portal">Portal</button><button data-c="giant">Giant</button><button data-c="dragon">Dragon</button><button data-c="army">Army</button><button data-c="explode">Break</button><button data-c="assemble">Join</button></div>
-<div id="bar"><button id="go">Start v27</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
+<div id="bar"><button id="go">Start v28</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=document.createElement('video');
@@ -132,7 +132,7 @@ const FAST=['gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-3.8-flash','
 const SMART=['gemini-helium','gemini-4-hydrogen','gemini-3.8-flash','gemini-3.5-flash-lite'];
 const skip={}; // نماذج فشلت من شوي، منتجاوزها
 const ACTIONS=['fire','bolt','ice','fly','portal','giant','army','explode','assemble','dragon','robot','ball','jump','dance','walk','sit','stand','sleep','glasses','hat','headphones','crown','off'];
-const VISION=/\b(this|that|these|see|look|looking|holding|wearing|read|colou?r|hand|front of)\b/;
+const VISION=/\b(this|that|these|see|look|looking|holding|wearing|read|remember|colou?r|hand|front of)\b/;
 let history=[], busy=false;
 function snapshot(){
  if(!video.videoWidth) return null;
@@ -150,6 +150,7 @@ async function ai(text){
   contents:[...history,{role:'user',parts}],
   generationConfig:{responseMimeType:'application/json',thinkingConfig:{thinkingLevel:'low'}}
  };
+ body.systemInstruction.parts.push({text:`VISUAL MEMORY. Saved objects: ${listThings()}. You may add to your JSON a field "memory":{"op":"save"|"seen"|"forget","name":"","place":"","looks":""}. Use save only when an image is attached and the user says the object is theirs or to remember it. Use seen when a saved object is visible in the image. When asked where an object is, answer only from the saved list and add "memory":{"op":"find","name":""}.`});
  let error='The AI is busy. Try again later';
  const smart=/^think\b/.test(clean(text)), start=Date.now(), limit=smart?40000:20000;
  const dots=setInterval(()=>{const n=(Date.now()-start)/1000|0; if(/^Thinking/.test($('say').textContent)) $('say').textContent=`Thinking... ${n}s`},1000);
@@ -176,6 +177,7 @@ async function ai(text){
    let out; try{out=JSON.parse(raw.replace(/```json|```/g,''))}catch{out={reply:raw}}
    history.push({role:'user',parts:[{text}]},{role:'model',parts:[{text:raw}]}); history=history.slice(-12);
    if(ACTIONS.includes(out.action)) run(out.action);
+   const m=out.memory; if(m&&(img||m.op==='find'||m.op==='forget')) memory(m.op,m.name,m.place,m.looks);
    setMood(out.mood||'normal'); status('🤖 '+model);
    busy=false; clearInterval(dots); return reply(String(out.reply||'Okay').slice(0,300));
   }catch(e){error='The internet is too slow. Ask me again'; skip[model]=Date.now()+30000}
@@ -309,6 +311,53 @@ function gain(xp,joy=0){
 function feed(){life.food=clamp(life.food+30); setMood('happy',3000); sfx('ice'); gain(3,5)}
 setInterval(tick,5000); tick();
 
+// ---- الذاكرة البصرية: صورة صغيرة + المكان + الوقت لكل غرض
+let things=[]; try{things=JSON.parse(load('things'))||[]}catch{}
+const same=(a,b)=>a.trim().toLowerCase().replace(/^(ال|my |the )/,'')===b.trim().toLowerCase().replace(/^(ال|my |the )/,'');
+const store=()=>{try{localStorage.setItem('things',JSON.stringify(things));return true}catch{return false}};
+const ago=at=>{const m=(Date.now()-at)/60000|0; return m<1?'just now':m<60?m+' minutes ago':m<1440?(m/60|0)+' hours ago':(m/1440|0)+' days ago'};
+const listThings=()=>things.map(x=>`${x.name} (${x.look||''}; last seen: ${x.place||'unknown'}, ${ago(x.at)})`).join(' | ')||'nothing yet';
+function thumb(){
+ if(!video.videoWidth) return null;
+ const k=Math.min(1,320/Math.max(video.videoWidth,video.videoHeight)), c=document.createElement('canvas');
+ c.width=video.videoWidth*k; c.height=video.videoHeight*k; c.getContext('2d').drawImage(video,0,0,c.width,c.height);
+ return c.toDataURL('image/jpeg',.6);
+}
+// op: save (غرض جديد) | seen (شافه مرة تانية) | find | forget
+function memory(op,name,place,looks){
+ name=String(name||'').trim().slice(0,40); if(!name) return 'no name';
+ let x=things.find(y=>same(y.name,name));
+ if(op==='forget'){things=things.filter(y=>y!==x); store(); return x?'forgotten':'not in memory'}
+ if(op==='find'){if(!x) return 'not in memory'; card(x); return `last seen ${ago(x.at)}, place: ${x.place||'unknown'}, looks: ${x.look||'unknown'}`}
+ if(op==='seen'&&!x) return 'not in memory';
+ const img=thumb(); if(!img) return 'camera not ready';
+ if(!x){x={name}; things.push(x)}
+ Object.assign(x,{img,at:Date.now(),place:String(place||x.place||'').slice(0,100),look:String(looks||x.look||'').slice(0,100)});
+ things.sort((a,b)=>b.at-a.at); things=things.slice(0,30);
+ if(!store()) return 'phone storage is full';
+ if(op==='save'){card(x); sfx('beep'); gain(3,3)}
+ return 'saved';
+}
+const box=document.createElement('div');
+box.style.cssText='display:none;position:fixed;left:8px;right:8px;bottom:110px;max-height:45%;overflow:auto;z-index:6;background:#021824e6;border:1px solid #4df;border-radius:14px;padding:8px;color:#cff;font:14px sans-serif';
+document.body.appendChild(box);
+let boxTimer=0;
+function row(x,del){
+ const d=document.createElement('div'); d.style.cssText='display:flex;gap:8px;align-items:center;margin:4px 0';
+ const i=new Image(); i.src=x.img; i.style.cssText='width:84px;border-radius:8px';
+ const p=document.createElement('div'); p.style.flex='1'; p.dir='auto'; p.textContent=`${x.name} — ${x.place||''} (${ago(x.at)})`;
+ d.append(i,p);
+ if(del){const b=document.createElement('button'); b.textContent='✕'; b.onclick=()=>{memory('forget',x.name); showAll()}; d.append(b)}
+ return d;
+}
+function card(x){clearTimeout(boxTimer); box.replaceChildren(row(x)); box.style.display='block'; boxTimer=setTimeout(()=>box.style.display='none',7000)}
+function showAll(){
+ clearTimeout(boxTimer); box.replaceChildren(...things.map(x=>row(x,true)));
+ if(!things.length) box.textContent='Memory is empty. Say: this is my key';
+ const c=document.createElement('button'); c.textContent='Close'; c.onclick=()=>box.style.display='none'; box.append(c); box.style.display='block';
+}
+const mb=document.createElement('button'); mb.textContent='Memory'; mb.onclick=showAll; $('bar').appendChild(mb);
+
 // ---- المحادثة الحية (Gemini Live)
 let handle=null, tries=0, retry=0, ws=null, mic=null, proc=null, inCtx=null, playAt=0, playing=[], camTimer=0, heard='', said='';
 const send=o=>{if(ws?.readyState===1) ws.send(JSON.stringify(o))};
@@ -330,9 +379,12 @@ function setup(){
   systemInstruction:{parts:[{text:`You are a tiny glossy white robot living on the user's hand, with your own personality. Speak Arabic in Modern Standard Arabic (فصحى), or English if the user speaks English. Keep replies short. Understand the meaning even if words are slightly wrong.
 Your state (0-100): fullness ${life.food|0}, energy ${life.energy|0}, happiness ${life.joy|0}, level ${level()}. If fullness or energy is under 30, mention it naturally, once.
 Things you remember about the user: ${life.facts.join('; ')||'nothing yet'}.
-Call do_action to move or transform, remember when the user tells you something worth keeping, forget_all if they ask you to forget, feed when they give you food.`}]},
+Call do_action to move or transform, remember when the user tells you something worth keeping, forget_all if they ask you to forget, feed when they give you food.
+VISUAL MEMORY. Saved objects: ${listThings()}.
+When the user shows an object and says it is theirs or asks you to remember it, call object_memory with op save, its name, a short place description from the camera, and its looks. When you clearly see a saved object in the camera in a new place, call it with op seen (silently, do not talk about it). When asked where something is, call it with op find and answer only from the result. Never invent a place.`}]},
   tools:[{functionDeclarations:[fn('do_action','Make the robot do something','action',{type:'STRING',enum:[...ACTIONS,'happy','sad','angry','big','small','normal','hello','back','red','green','blue','pink','gold','purple','rainbow']}),
-   fn('remember','Save a fact about the user','fact',{type:'STRING'}),fn('forget_all','Erase all saved facts'),fn('feed','The user feeds the robot')]}],
+   fn('remember','Save a fact about the user','fact',{type:'STRING'}),fn('forget_all','Erase all saved facts'),fn('feed','The user feeds the robot'),
+   {name:'object_memory',description:'Save, update, find or forget a physical object the user owns',parameters:{type:'OBJECT',properties:{op:{type:'STRING',enum:['save','seen','find','forget']},name:{type:'STRING'},place:{type:'STRING'},looks:{type:'STRING'}},required:['op','name']}}]}],
   inputAudioTranscription:{},outputAudioTranscription:{},contextWindowCompression:{slidingWindow:{}},sessionResumption:handle?{handle}:{}}};
 }
 function stopLive(msg){
@@ -385,9 +437,10 @@ async function startLive(){
    const a=f.args||{};
    if(f.name==='do_action') run(a.action);
    if(f.name==='remember'&&a.fact){life.facts=[...life.facts,String(a.fact).slice(0,120)].slice(-30); gain(2,3)}
-   if(f.name==='forget_all'){life.facts=[]; tick()}
+   if(f.name==='forget_all'){life.facts=[]; things=[]; store(); tick()}
    if(f.name==='feed') feed();
-   return {id:f.id,name:f.name,response:{result:'done'}};
+   const result=f.name==='object_memory'?memory(a.op,a.name,a.place,a.looks):'done';
+   return {id:f.id,name:f.name,response:{result}};
   })}});
   if(m.goAway) reconnect();
  };
