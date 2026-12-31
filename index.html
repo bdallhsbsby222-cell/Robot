@@ -30,7 +30,7 @@ button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;backg
 <div id="mic"></div>
 <div id="say">v27 English. Tap Start and allow camera and mic</div>
 <div id="pw"><button data-c="fire">Fire</button><button data-c="bolt">Bolt</button><button data-c="ice">Ice</button><button data-c="fly">Fly</button><button data-c="portal">Portal</button><button data-c="giant">Giant</button><button data-c="dragon">Dragon</button><button data-c="army">Army</button><button data-c="explode">Break</button><button data-c="assemble">Join</button></div>
-<div id="bar"><button id="go">Start v29</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
+<div id="bar"><button id="go">Start v30</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=document.createElement('video');
@@ -129,7 +129,7 @@ function reply(t){
  speaking=true; ear?.abort(); const done=()=>{speaking=false;clearTimeout(quiet)};
  u.onend=u.onerror=done; quiet=setTimeout(done,2500+t.length*110); speechSynthesis.speak(u);
 }
-const ASK=/^(what|who|how|where|when|why|tell|say|can|could|do|does|is|are|explain|my name|thank|i love|good|calculate)\b/;
+const ASK=/^(send|message|whatsapp|what|who|how|where|when|why|tell|say|can|could|do|does|is|are|explain|my name|thank|i love|good|calculate)\b/;
 const pick=a=>a[Math.random()*a.length|0];
 const save=(k,v)=>{try{localStorage.setItem(k,v)}catch{}}, load=k=>{try{return localStorage.getItem(k)}catch{return null}};
 // ---- الذكاء الاصطناعي (Gemini)
@@ -157,6 +157,7 @@ async function ai(text){
   generationConfig:{responseMimeType:'application/json',thinkingConfig:{thinkingLevel:'low'}}
  };
  body.systemInstruction.parts.push({text:`VISUAL MEMORY. Saved objects: ${listThings()}. You may add to your JSON a field "memory":{"op":"save"|"seen"|"forget","name":"","place":"","looks":""}. Use save only when an image is attached and the user says the object is theirs or to remember it. Use seen when a saved object is visible in the image. When asked where an object is, answer only from the saved list and add "memory":{"op":"find","name":""}.`});
+ body.systemInstruction.parts.push({text:`WHATSAPP. Saved contacts: ${people.map(x=>x.name).join(', ')||'none'}. If the user asks to send a message, add "whatsapp":{"name":"","text":"","voice":false}. You cannot send it yourself; tell them to press the button.`});
  let error='The AI is busy. Try again later';
  const smart=/^think\b/.test(clean(text)), start=Date.now(), limit=smart?40000:20000;
  const dots=setInterval(()=>{const n=(Date.now()-start)/1000|0; if(/^Thinking/.test($('say').textContent)) $('say').textContent=`Thinking... ${n}s`},1000);
@@ -183,6 +184,7 @@ async function ai(text){
    let out; try{out=JSON.parse(raw.replace(/```json|```/g,''))}catch{out={reply:raw}}
    history.push({role:'user',parts:[{text}]},{role:'model',parts:[{text:raw}]}); history=history.slice(-12);
    if(ACTIONS.includes(out.action)) run(out.action);
+   const w=out.whatsapp; if(w) whatsapp(w.name,w.text,w.voice);
    const m=out.memory; if(m&&(img||m.op==='find'||m.op==='forget')) memory(m.op,m.name,m.place,m.looks);
    setMood(out.mood||'normal'); status('🤖 '+model);
    busy=false; clearInterval(dots); return reply(String(out.reply||'Okay').slice(0,300));
@@ -230,7 +232,7 @@ function listen(){
  let done=new Set(), stop=false, wait=300;
  rec.onstart=()=>{done=new Set(); if(!/^\d{3} /.test($('mic').textContent)) status('🎤 Listening in English')};
  rec.onresult=e=>{
-  if(speaking||live) return;
+  if(speaking||live||recording) return;
   const t=Array.from(e.results,x=>x[0].transcript).join(' ');
   $('say').textContent='Heard: '+t; wait=300; lastTalk=performance.now();
   if(bot.mood==='sleep'&&!/sleep|good night/i.test(t)){setMood('happy',2500);sfx('beep')}
@@ -249,7 +251,7 @@ function listen(){
   if(['not-allowed','service-not-allowed','language-not-supported'].includes(e.error)) stop=true;
  };
  rec.onend=()=>{if(!stop) setTimeout(go,wait)};
- const go=()=>{if(speaking||live) return setTimeout(go,300); try{rec.start()}catch(e){status('🎤 '+e.message)}};
+ const go=()=>{if(speaking||live||recording) return setTimeout(go,300); try{rec.start()}catch(e){status('🎤 '+e.message)}};
  go();
 }
 async function camera(){
@@ -364,6 +366,60 @@ function showAll(){
 }
 const mb=document.createElement('button'); mb.textContent='Memory'; mb.onclick=showAll; $('bar').appendChild(mb);
 
+// ---- واتساب: أسماء محفوظة بالتلفون، وما في إرسال بدون كبستك
+let people=[]; try{people=JSON.parse(load('people'))||[]}catch{}
+let recording=false, stopRec=null;
+const el=(tag,text,click)=>{const e=document.createElement(tag); if(text) e.textContent=text; if(click) e.onclick=click; e.dir='auto'; return e};
+const field='box-sizing:border-box;width:100%;padding:10px;margin:4px 0;font-size:16px';
+function openBox(...items){clearTimeout(boxTimer); stopRec?.(); box.replaceChildren(...items,el('button','إغلاق',()=>{stopRec?.(); box.style.display='none'})); box.style.display='block'}
+function contacts(){
+ const n=el('input'), num=el('input'); n.placeholder='الاسم (متل ما بتلفظه)'; num.placeholder='الرقم مع رمز البلد'; num.type='tel'; n.style.cssText=num.style.cssText=field;
+ const rows=people.map(x=>{const d=el('div',`${x.name}: ${x.num} `); d.append(el('button','✕',()=>{people=people.filter(y=>y!==x); save('people',JSON.stringify(people)); contacts()})); return d});
+ openBox(...rows,n,num,el('button','حفظ',()=>{
+  const name=n.value.trim(), v=num.value.replace(/\D/g,'').replace(/^00/,'');
+  if(!name||v.length<8||v[0]==='0') return $('mic').textContent='اكتب الاسم والرقم مع رمز البلد';
+  people=people.filter(y=>!same(y.name,name)); people.push({name,num:v}); save('people',JSON.stringify(people)); contacts();
+ }));
+}
+function whatsapp(name,text,voice){
+ const q=String(name||'').trim(); if(!q) return 'no name';
+ let list=people.filter(x=>same(x.name,q));
+ if(!list.length) list=people.filter(x=>x.name.toLowerCase().includes(q.toLowerCase()));
+ if(!list.length){contacts(); return 'contact not saved. Ask the user to add it'}
+ if(list.length>1) return 'several contacts match: '+list.map(x=>x.name).join(', ')+'. Ask which one';
+ const x=list[0];
+ if(voice){voiceCard(x); return 'voice recorder is on screen. Tell the user to press record. Nothing is sent yet'}
+ const t=el('textarea'); t.value=String(text||''); t.dir='auto'; t.style.cssText=field;
+ openBox(el('div',`إلى: ${x.name} (+${x.num})`),t,el('button','فتح واتساب للإرسال',()=>open(`https://wa.me/${x.num}?text=${encodeURIComponent(t.value)}`,'_blank')));
+ return 'draft is on screen. Tell the user to check it and press the button. It is not sent yet';
+}
+function voiceCard(x){
+ const out=el('div');
+ const b=el('button','🎙️ ابدأ التسجيل',async()=>{
+  if(recording) return stopRec();
+  try{
+   const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+   recording=true; ear?.abort(); hush();
+   const type=MediaRecorder.isTypeSupported('audio/mp4')?'audio/mp4':'audio/webm', rec=new MediaRecorder(stream,{mimeType:type}), bits=[];
+   rec.ondataavailable=e=>bits.push(e.data);
+   rec.onstop=()=>{
+    stream.getTracks().forEach(t=>t.stop()); recording=false; stopRec=null; b.textContent='🎙️ سجّل من جديد';
+    const file=new File(bits,type==='audio/mp4'?'voice.m4a':'voice.webm',{type});
+    const player=el('audio'); player.controls=true; player.src=URL.createObjectURL(file); player.style.width='100%';
+    out.replaceChildren(player,el('button','مشاركة على واتساب',()=>{
+     if(!navigator.canShare?.({files:[file]})) return $('mic').textContent='متصفحك ما بيدعم مشاركة التسجيل';
+     navigator.share({files:[file]}).catch(()=>{});
+    }));
+   };
+   rec.start(); stopRec=()=>{if(rec.state!=='inactive') rec.stop()}; b.textContent='⏹️ وقّف';
+  }catch(e){recording=false; $('mic').textContent='Mic error: '+e.message}
+ });
+ openBox(el('div',`تسجيل لـ ${x.name}. بعد المشاركة اختاره بواتساب`),b,out);
+}
+const cb=el('button','📇',contacts);
+cb.style.cssText='position:fixed;right:8px;top:calc(env(safe-area-inset-top,0px) + 54px);z-index:5;flex:none;padding:8px 12px';
+document.body.appendChild(cb);
+
 // ---- المحادثة الحية (Gemini Live)
 let handle=null, tries=0, retry=0, ws=null, mic=null, proc=null, inCtx=null, playAt=0, playing=[], camTimer=0, heard='', said='';
 const send=o=>{if(ws?.readyState===1) ws.send(JSON.stringify(o))};
@@ -387,9 +443,11 @@ Your state (0-100): fullness ${life.food|0}, energy ${life.energy|0}, happiness 
 Things you remember about the user: ${life.facts.join('; ')||'nothing yet'}.
 Call do_action to move or transform, remember when the user tells you something worth keeping, forget_all if they ask you to forget, feed when they give you food.
 VISUAL MEMORY. Saved objects: ${listThings()}.
-When the user shows an object and says it is theirs or asks you to remember it, call object_memory with op save, its name, a short place description from the camera, and its looks. When you clearly see a saved object in the camera in a new place, call it with op seen (silently, do not talk about it). When asked where something is, call it with op find and answer only from the result. Never invent a place.`}]},
+When the user shows an object and says it is theirs or asks you to remember it, call object_memory with op save, its name, a short place description from the camera, and its looks. When you clearly see a saved object in the camera in a new place, call it with op seen (silently, do not talk about it). When asked where something is, call it with op find and answer only from the result. Never invent a place.
+WHATSAPP. Saved contacts: ${people.map(x=>x.name).join(', ')||'none'}. To send a message call whatsapp with the contact name and the exact text the user dictated. For a voice message set voice true. You cannot send anything yourself: the user must press the button on screen, so never say it was sent.`}]},
   tools:[{functionDeclarations:[fn('do_action','Make the robot do something','action',{type:'STRING',enum:[...ACTIONS,'happy','sad','angry','big','small','normal','hello','back','red','green','blue','pink','gold','purple','rainbow']}),
    fn('remember','Save a fact about the user','fact',{type:'STRING'}),fn('forget_all','Erase all saved facts'),fn('feed','The user feeds the robot'),
+   {name:'whatsapp',description:'Prepare a WhatsApp text or voice message for a saved contact',parameters:{type:'OBJECT',properties:{name:{type:'STRING'},text:{type:'STRING'},voice:{type:'BOOLEAN'}},required:['name']}},
    {name:'object_memory',description:'Save, update, find or forget a physical object the user owns',parameters:{type:'OBJECT',properties:{op:{type:'STRING',enum:['save','seen','find','forget']},name:{type:'STRING'},place:{type:'STRING'},looks:{type:'STRING'}},required:['op','name']}}]}],
   inputAudioTranscription:{},outputAudioTranscription:{},contextWindowCompression:{slidingWindow:{}},sessionResumption:handle?{handle}:{}}};
 }
@@ -426,7 +484,7 @@ async function startLive(){
   if(m.setupComplete){
    tries=0;
    status('🟢 Live: talk now'); inCtx.createMediaStreamSource(mic).connect(proc); proc.connect(inCtx.destination);
-   proc.onaudioprocess=a=>{const f=a.inputBuffer.getChannelData(0), p=new Int16Array(f.length);
+   proc.onaudioprocess=a=>{if(recording) return; const f=a.inputBuffer.getChannelData(0), p=new Int16Array(f.length);
     for(let i=0;i<f.length;i++) p[i]=Math.max(-1,Math.min(1,f[i]))*32767;
     send({realtimeInput:{audio:{data:b64(new Uint8Array(p.buffer)),mimeType:'audio/pcm;rate=16000'}}})};
    camTimer=setInterval(()=>{const data=snapshot(); if(data) send({realtimeInput:{video:{data,mimeType:'image/jpeg'}}})},1000);
@@ -445,7 +503,7 @@ async function startLive(){
    if(f.name==='remember'&&a.fact){life.facts=[...life.facts,String(a.fact).slice(0,120)].slice(-30); gain(2,3)}
    if(f.name==='forget_all'){life.facts=[]; things=[]; store(); tick()}
    if(f.name==='feed') feed();
-   const result=f.name==='object_memory'?memory(a.op,a.name,a.place,a.looks):'done';
+   const result=f.name==='object_memory'?memory(a.op,a.name,a.place,a.looks):f.name==='whatsapp'?whatsapp(a.name,a.text,a.voice):'done';
    return {id:f.id,name:f.name,response:{result}};
   })}});
   if(m.goAway) reconnect();
