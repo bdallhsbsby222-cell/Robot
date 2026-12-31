@@ -30,10 +30,16 @@ button{flex:1;padding:14px;border:2px solid var(--holo);border-radius:28px;backg
 <div id="mic"></div>
 <div id="say">v27 English. Tap Start and allow camera and mic</div>
 <div id="pw"><button data-c="fire">Fire</button><button data-c="bolt">Bolt</button><button data-c="ice">Ice</button><button data-c="fly">Fly</button><button data-c="portal">Portal</button><button data-c="giant">Giant</button><button data-c="dragon">Dragon</button><button data-c="army">Army</button><button data-c="explode">Break</button><button data-c="assemble">Join</button></div>
-<div id="bar"><button id="go">Start v28</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
+<div id="bar"><button id="go">Start v29</button><button id="flip">Flip camera</button><button id="keyb">AI key</button></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=document.createElement('video');
+video.muted=true; video.playsInline=true;
+video.style.cssText='position:fixed;left:0;top:0;width:100%;height:100%;object-fit:cover;pointer-events:none';
+cv.before(video);
+const fpsBox=document.createElement('div'); fpsBox.style.cssText='position:fixed;right:8px;top:calc(env(safe-area-inset-top,0px) + 34px);z-index:5;color:#8f8;font:12px monospace;text-shadow:0 0 4px #000';
+document.body.appendChild(fpsBox);
+let frames=0, fpsAt=0;
 video.playsInline=true; video.muted=true;
 const COLORS={blue:200,red:355,green:120,purple:275,pink:320,gold:42};
 const bot={x:0,y:0,vx:0,vy:0,shape:'robot',hue:250,tinted:false,rainbow:false,scale:1,now:1,jump:0,dance:0,giant:0,g:0,pose:'stand',wear:{},tap:0,pet:0,tickle:0,up:0,army:false,apart:0,ap:0,fly:0,born:-1e9,power:null,mood:'normal',show:0};
@@ -248,7 +254,7 @@ function listen(){
 }
 async function camera(){
  video.srcObject?.getTracks().forEach(t=>t.stop());
- video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}}});
+ video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:960},height:{ideal:540},frameRate:{ideal:30}}});
  await video.play();
  const cam1=video.srcObject.getVideoTracks()[0];
  if(cam1.getCapabilities?.().focusMode?.includes('continuous')) cam1.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
@@ -898,10 +904,11 @@ function quality(t){
 function frame(t){
  quality(t);
  requestAnimationFrame(frame);
+ frames++; if(t-fpsAt>1000){fpsBox.textContent=Math.round(frames*1000/(t-fpsAt))+' FPS'; frames=0; fpsAt=t}
  feelings(t);
  screen(t);
  effectsOver(t);
- const d=Math.min(devicePixelRatio,1.25), W=innerWidth, H=innerHeight;
+ const d=1, W=innerWidth, H=innerHeight;
  if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d)}
  g.setTransform(d,0,0,d,0,0); g.clearRect(0,0,W,H);
  if(cam.right!==W||cam.top!==H){ren.setPixelRatio(q3);ren.setSize(W,H,false);cam.right=W;cam.top=H;cam.updateProjectionMatrix()}
@@ -909,7 +916,8 @@ function frame(t){
  if(!video.videoWidth) return;
  const s=Math.max(W/video.videoWidth,H/video.videoHeight), vw=video.videoWidth*s, vh=video.videoHeight*s,
   ox=(W-vw)/2, oy=(H-vh)/2, mirror=facing==='user';
- g.save(); if(mirror){g.translate(W,0);g.scale(-1,1)} g.drawImage(video,ox,oy,vw,vh); g.restore();
+ const flip=mirror?'scaleX(-1)':'';
+ if(video.style.transform!==flip) video.style.transform=flip;
  g.fillStyle='rgba(6,0,18,.12)'; g.fillRect(0,0,W,H);
  if(tracker&&video.currentTime!==lastTime&&t-lastDetect>detectGap){
   lastTime=video.currentTime; lastDetect=t;
